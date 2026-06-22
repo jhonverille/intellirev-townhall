@@ -1,0 +1,172 @@
+"use client";
+
+import React from "react";
+import { useDashboard } from "@/context/DashboardContext";
+import { User, MapPin, Users, Check } from "lucide-react";
+
+export function ProfileSection() {
+  const {
+    profile,
+    isEditingProfile,
+    setIsEditingProfile,
+    profileForm,
+    setProfileForm,
+    handleUpdateProfile,
+    myConnections,
+    user,
+    setSelectedProfile,
+  } = useDashboard();
+
+  return (
+    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      {/* Profile Header */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm relative overflow-hidden">
+        <div className="absolute top-0 left-0 w-full h-32 bg-gradient-to-r from-primary-500 to-indigo-600" />
+        <div className="relative z-10 flex flex-col sm:flex-row gap-6 items-end sm:items-center mt-12">
+          <div className="w-24 h-24 bg-white border-4 border-white rounded-2xl flex items-center justify-center text-4xl font-black text-primary-600 shadow-xl shrink-0">
+            {profile?.full_name?.charAt(0) || "👤"}
+          </div>
+          <div className="flex-1 text-center sm:text-left">
+            <h2 className="text-3xl font-black text-slate-800">{profile?.full_name}</h2>
+            <p className="text-sm font-bold text-primary-600 uppercase tracking-widest mt-1">
+              {profile?.job_title || profile?.role}
+              {profile?.department && <span className="ml-2 text-slate-400">• {profile.department}</span>}
+            </p>
+          </div>
+          <button
+            onClick={() => (isEditingProfile ? handleUpdateProfile() : setIsEditingProfile(true))}
+            className="px-6 py-2.5 bg-slate-900 text-white font-bold rounded-xl text-sm shadow-md hover:bg-slate-800 transition-colors w-full sm:w-auto"
+          >
+            {isEditingProfile ? "Save Changes" : "Edit Profile"}
+          </button>
+        </div>
+      </div>
+
+      {/* Profile Details */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h3 className="text-lg font-bold text-slate-800 mb-6 flex items-center gap-2">
+          <User className="w-5 h-5 text-primary-500" /> Personal Details
+        </h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="space-y-4 text-sm">
+            {/* Full Name */}
+            <div>
+              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Full Name</label>
+              {isEditingProfile ? (
+                <input type="text" className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 font-bold focus:outline-none focus:ring-2 focus:ring-primary-500" value={profileForm.full_name} onChange={(e) => setProfileForm({ ...profileForm, full_name: e.target.value })} />
+              ) : (
+                <p className="font-bold text-slate-800">{profile?.full_name}</p>
+              )}
+            </div>
+            {/* Job Title */}
+            <div>
+              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Job Title</label>
+              {isEditingProfile ? (
+                <input type="text" placeholder="e.g. Senior Software Engineer" className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 font-bold focus:outline-none focus:ring-2 focus:ring-primary-500" value={profileForm.job_title} onChange={(e) => setProfileForm({ ...profileForm, job_title: e.target.value })} />
+              ) : (
+                <p className="font-bold text-slate-800">{profile?.job_title || "N/A"}</p>
+              )}
+            </div>
+            {/* Department */}
+            <div>
+              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Department</label>
+              {isEditingProfile ? (
+                <input type="text" placeholder="e.g. Engineering" className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 font-bold focus:outline-none focus:ring-2 focus:ring-primary-500" value={profileForm.department} onChange={(e) => setProfileForm({ ...profileForm, department: e.target.value })} />
+              ) : (
+                <p className="font-bold text-slate-800">{profile?.department || "N/A"}</p>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-4 text-sm">
+            {/* Location */}
+            <div>
+              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Location</label>
+              {isEditingProfile ? (
+                <input type="text" placeholder="e.g. New York, NY" className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 font-bold focus:outline-none focus:ring-2 focus:ring-primary-500" value={profileForm.location} onChange={(e) => setProfileForm({ ...profileForm, location: e.target.value })} />
+              ) : (
+                <p className="font-bold text-slate-800 flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-slate-400" /> {profile?.location || "Not Set"}
+                </p>
+              )}
+            </div>
+            {/* Skills */}
+            <div>
+              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Special Skills (comma separated)</label>
+              {isEditingProfile ? (
+                <input type="text" placeholder="e.g. JavaScript, React" className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 font-bold focus:outline-none focus:ring-2 focus:ring-primary-500" value={profileForm.skills} onChange={(e) => setProfileForm({ ...profileForm, skills: e.target.value })} />
+              ) : (
+                <div className="flex flex-wrap gap-1 mt-1">
+                  {profile?.skills ? (
+                    profile.skills.split(",").map((skill: string, i: number) => (
+                      <span key={i} className="bg-primary-50 text-primary-700 font-bold text-[10px] px-2.5 py-1 rounded-md border border-primary-100 uppercase">{skill.trim()}</span>
+                    ))
+                  ) : (
+                    <span className="text-slate-400 italic font-medium">None Listed</span>
+                  )}
+                </div>
+              )}
+            </div>
+            {/* Interests */}
+            <div>
+              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Hobbies &amp; Interests</label>
+              {isEditingProfile ? (
+                <input type="text" placeholder="e.g. Cooking, Hiking" className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 font-bold focus:outline-none focus:ring-2 focus:ring-primary-500" value={profileForm.interests} onChange={(e) => setProfileForm({ ...profileForm, interests: e.target.value })} />
+              ) : (
+                <div className="flex flex-wrap gap-1 mt-1">
+                  {profile?.interests ? (
+                    profile.interests.split(",").map((interest: string, i: number) => (
+                      <span key={i} className="bg-emerald-50 text-emerald-700 font-bold text-[10px] px-2.5 py-1 rounded-md border border-emerald-100 uppercase">{interest.trim()}</span>
+                    ))
+                  ) : (
+                    <span className="text-slate-400 italic font-medium">None Listed</span>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Bio */}
+        <div className="mt-6 text-sm pt-6 border-t border-slate-100">
+          <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">About Me / Bio</label>
+          {isEditingProfile ? (
+            <textarea rows={4} placeholder="Write a short bio about yourself..." className="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 font-medium focus:outline-none focus:ring-2 focus:ring-primary-500" value={profileForm.bio} onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })} />
+          ) : (
+            <p className="font-medium text-slate-700 leading-relaxed bg-slate-50/50 p-4 rounded-xl border border-slate-100">
+              {profile?.bio || "Add a bio to let your colleagues get to know you better."}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Connections Grid */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h3 className="text-lg font-bold text-slate-800 mb-6 flex items-center gap-2">
+          <Users className="w-5 h-5 text-indigo-500" /> My Connections ({myConnections.length})
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {myConnections.length === 0 && (
+            <div className="col-span-full py-8 text-center border-2 border-dashed border-slate-200 rounded-2xl">
+              <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px]">You haven't connected with anyone yet.</p>
+            </div>
+          )}
+          {myConnections.map((conn) => {
+            const colleague = conn.requester_id === user?.id ? conn.recipient : conn.requester;
+            return (
+              <div key={conn.id} className="flex items-center gap-3 p-3 bg-white border border-slate-200 hover:border-primary-200 shadow-sm hover:shadow transition-all rounded-xl cursor-pointer group">
+                <div className="w-12 h-12 bg-primary-50 border border-primary-100 rounded-full flex items-center justify-center text-lg font-black text-primary-700 shrink-0 group-hover:bg-primary-600 group-hover:text-white transition-colors">
+                  {colleague?.full_name?.charAt(0) || "👤"}
+                </div>
+                <div className="overflow-hidden flex-1">
+                  <p className="text-sm font-bold text-slate-800 truncate">{colleague?.full_name}</p>
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest truncate mt-0.5">{colleague?.job_title || colleague?.role}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

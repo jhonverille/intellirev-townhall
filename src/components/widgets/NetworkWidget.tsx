@@ -1,0 +1,108 @@
+"use client";
+
+import React from "react";
+import { useDashboard } from "@/context/DashboardContext";
+import { Users, UserPlus, Check, X } from "lucide-react";
+import { Profile } from "@/types";
+
+export function NetworkWidget() {
+  const {
+    user,
+    colleagues,
+    pendingRequests,
+    myConnections,
+    setSelectedProfile,
+    handleConnect,
+    handleAccept,
+  } = useDashboard();
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+        <h3 className="font-bold text-slate-800 flex items-center gap-2 text-sm">
+          <Users className="w-4 h-4 text-primary-600" />
+          My Network
+        </h3>
+      </div>
+
+      <div className="p-4 space-y-4">
+        {pendingRequests.length > 0 && (
+          <div className="space-y-2 mb-4">
+            <p className="text-[10px] uppercase font-bold text-slate-400 tracking-widest pl-1">Pending Requests</p>
+            {pendingRequests.map((req) => (
+              <div key={req.id} className="flex items-center justify-between bg-primary-50/50 border border-primary-100 p-2 rounded-xl">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 bg-white border border-primary-100 rounded-full flex items-center justify-center text-xs font-bold text-primary-700">
+                    {req.requester.full_name?.charAt(0)}
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-slate-800">{req.requester.full_name}</p>
+                    <p className="text-[10px] text-slate-500">{req.requester.role}</p>
+                  </div>
+                </div>
+                <div className="flex gap-1">
+                  <button onClick={() => handleAccept(req.id)} className="p-1.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors">
+                    <Check className="w-3 h-3" />
+                  </button>
+                  <button className="p-1.5 bg-slate-200 text-slate-600 rounded-lg hover:bg-slate-300 transition-colors">
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="space-y-2">
+          <p className="text-[10px] uppercase font-bold text-slate-400 tracking-widest pl-1">Suggested Colleagues</p>
+          {colleagues.length === 0 && (
+            <p className="text-[10px] text-slate-400 pl-1 italic">No new suggestions.</p>
+          )}
+          {colleagues.map((colleague: Profile) => (
+            <div key={colleague.id} className="flex items-center justify-between p-2 hover:bg-slate-50 rounded-xl transition-colors border border-transparent hover:border-slate-100">
+              <div
+                className="flex items-center gap-2 cursor-pointer group"
+                onClick={() => setSelectedProfile(colleague)}
+              >
+                <div className="w-8 h-8 bg-slate-100 border border-slate-200 rounded-full flex items-center justify-center text-xs font-bold text-slate-600 group-hover:bg-primary-100 group-hover:text-primary-700 group-hover:border-primary-200 transition-colors">
+                  {colleague.full_name?.charAt(0)}
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-slate-800 group-hover:text-primary-600 transition-colors">{colleague.full_name}</p>
+                  <p className="text-[10px] text-slate-400 uppercase">{colleague.role}</p>
+                </div>
+              </div>
+              <button onClick={() => handleConnect(colleague.id)} className="text-primary-600 hover:bg-primary-50 p-1.5 rounded-lg transition-colors">
+                <UserPlus className="w-4 h-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {myConnections.length > 0 && (
+          <div className="pt-4 border-t border-slate-100">
+            <p className="text-[10px] uppercase font-bold text-slate-400 tracking-widest pl-1 mb-2">Connected ({myConnections.length})</p>
+            <div className="flex flex-wrap gap-2">
+              {myConnections.map((conn) => {
+                const peer = conn.requester_id === user?.id ? conn.recipient : conn.requester;
+                return (
+                  <div
+                    key={conn.id}
+                    onClick={() => setSelectedProfile(peer)}
+                    className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 px-2 py-1 rounded-full cursor-pointer transition-colors"
+                    title={peer?.full_name}
+                  >
+                    <div className="w-4 h-4 bg-white rounded-full flex items-center justify-center text-[8px] font-bold text-slate-600">
+                      {peer?.full_name?.charAt(0)}
+                    </div>
+                    <span className="text-[10px] font-bold text-slate-700">{peer?.full_name?.split(" ")[0]}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
