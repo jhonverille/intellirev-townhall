@@ -41,15 +41,29 @@ export interface Comment {
   replies?: Comment[];
 }
 
+/** Mirrors the `content_type` Postgres enum. Keep in sync with src/lib/contentType.tsx. */
+export type ContentType = 'movie' | 'game' | 'sticker';
+
 export interface Perk {
   id: string;
   title: string;
   description: string;
   price: number;
-  content_type: string;
+  content_type: ContentType;
   thumbnail_url?: string;
   content_url?: string;   // streaming / redirect URL; optional — may not exist for all perks
+  transferable?: boolean; // false = recognition item, may never be listed for resale
   created_at: string;
+}
+
+/** A row from `user_inventory` joined with its catalog item. */
+export interface InventoryItem {
+  id?: string;            // absent on optimistic client-side patches — key on content_id instead
+  user_id: string;
+  content_id: string;
+  acquired_at?: string;
+  acquired_from?: string | null;  // null = bought from the company, not resold
+  content?: Perk;
 }
 
 export interface Department {
@@ -94,13 +108,9 @@ export interface PlatformFeature {
 export interface Notification {
   id: string;
   user_id: string;
-  actor_id?: string;
-  source_id?: string;
   type: string;
-  content?: string;
-  message?: string;
-  link?: string;
+  message: string;      // NOT NULL in the DB
+  source_id?: string;   // post id, connection id, etc. — depends on `type`
   is_read: boolean;
   created_at: string;
-  actor?: Profile;
 }

@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useRef, useState, useMemo } from "react";
 import { useDashboard } from "@/context/DashboardContext";
-import { User, MapPin, Users, Camera, Loader2 } from "lucide-react";
+import { User, MapPin, Users, Camera, Loader2, Package } from "lucide-react";
+import { contentTypeIcon, contentTypeLabel, CONTENT_TYPES } from "@/lib/contentType";
 
 export function ProfileSection() {
   const {
@@ -16,10 +17,32 @@ export function ProfileSection() {
     myConnections,
     user,
     setSelectedProfile,
+    myInventory,
+    exchangeItems,
   } = useDashboard();
 
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+
+  // Group owned items by catalog type, in a stable order rather than insertion order.
+  const groupedInventory = useMemo(() => {
+    const groups = new Map<string, any[]>();
+    for (const item of myInventory) {
+      const type = item.content?.content_type ?? "other";
+      if (!groups.has(type)) groups.set(type, []);
+      groups.get(type)!.push(item);
+    }
+    const order = [...CONTENT_TYPES, "other"];
+    return Array.from(groups.entries()).sort(
+      (a, b) => order.indexOf(a[0] as any) - order.indexOf(b[0] as any)
+    );
+  }, [myInventory]);
+
+  // An item stays in your inventory while it's listed — it only leaves when someone buys it.
+  const listedContentIds = useMemo(
+    () => new Set(exchangeItems.filter((i: any) => i.seller_id === user?.id).map((i: any) => i.content_id)),
+    [exchangeItems, user?.id]
+  );
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -178,6 +201,75 @@ export function ProfileSection() {
             </p>
           )}
         </div>
+      </div>
+
+      {/* My Collection — everything the user currently owns */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h3 className="text-lg font-bold text-slate-800 mb-1 flex items-center gap-2">
+          <Package className="w-5 h-5 text-amber-500" /> My Collection ({myInventory.length})
+        </h3>
+        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-6">
+          Items you own — unlocked perks and anything bought on the Exchange
+        </p>
+
+        {myInventory.length === 0 ? (
+          <div className="py-8 text-center border-2 border-dashed border-slate-200 rounded-2xl">
+            <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px]">
+              You don&apos;t own anything yet — unlock something from Office Perks.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {groupedInventory.map(([type, items]) => (
+              <div key={type}>
+                <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                  {contentTypeIcon(type, "w-3.5 h-3.5")} {contentTypeLabel(type)}s ({items.length})
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {items.map((item: any) => {
+                    // Key on content_id, not id — optimistic patches from handlePurchase /
+                    // handleBuyExchangeItem push rows that have no id yet.
+                    const isListed = listedContentIds.has(item.content_id);
+                    return (
+                      <div
+                        key={item.content_id}
+                        className="flex items-center gap-3 p-3 bg-white border border-slate-200 shadow-sm rounded-xl relative"
+                      >
+                        <div className="w-12 h-12 bg-slate-50 border border-slate-100 rounded-lg shrink-0 overflow-hidden flex items-center justify-center">
+                          {item.content?.thumbnail_url ? (
+                            <img src={item.content.thumbnail_url} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            contentTypeIcon(item.content?.content_type, "w-6 h-6")
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-bold text-slate-800 truncate">{item.content?.title}</p>
+                          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                            {item.acquired_from && (
+                              <span className="text-[8px] font-black text-indigo-600 bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 rounded uppercase tracking-tighter">
+                                2nd hand
+                              </span>
+                            )}
+                            {isListed && (
+                              <span className="text-[8px] font-black text-amber-700 bg-amber-50 border border-amber-100 px-1.5 py-0.5 rounded uppercase tracking-tighter">
+                                Listed
+                              </span>
+                            )}
+                            {item.acquired_at && (
+                              <span className="text-[9px] text-slate-400 font-medium">
+                                {new Date(item.acquired_at).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Connections Grid */}

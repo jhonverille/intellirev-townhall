@@ -32,6 +32,11 @@ import { ListExchangeItemModal } from "@/components/modals/ListExchangeItemModal
 import { PostImageModal } from "@/components/modals/PostImageModal";
 import { Profile, Post, Perk, Department, DepartmentMember, LedgerLog, Notification, Comment } from "@/types";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
+import { contentTypeIcon } from "@/lib/contentType";
+import {
+  POST_SELECT, POST_SELECT_BASIC, COMMENT_SELECT, CONNECTION_SELECT,
+  MARKETPLACE_SELECT, MARKETPLACE_SELECT_BASIC, INVENTORY_SELECT,
+} from "@/lib/queries";
 
 const TOP_EARNERS = [
   { name: "Sarah J.", avatar: "👩‍💼", points: 2450 },
@@ -51,12 +56,14 @@ export default function Dashboard() {
   const [posts, setPosts] = useState<Post[]>([]);
   const [perks, setPerks] = useState<Perk[]>([]);
   const [exchangeItems, setExchangeItems] = useState<any[]>([]);
+  const [myInventory, setMyInventory] = useState<any[]>([]);
   const [purchases, setPurchases] = useState<string[]>([]);
   const [transactions, setTransactions] = useState<LedgerLog[]>([]);
   const [newPostContent, setNewPostContent] = useState("");
   const [newPostImage, setNewPostImage] = useState<File | null>(null);
   const [isPosting, setIsPosting] = useState(false);
   const [isPurchasing, setIsPurchasing] = useState<string | null>(null);
+  const [isBuyingItem, setIsBuyingItem] = useState<string | null>(null);
 
   // Network States
   const [colleagues, setColleagues] = useState<any[]>([]);
@@ -176,7 +183,7 @@ export default function Dashboard() {
         setMyPendingDeptRequest(memberData.find((m: any) => m.status === "pending") || null);
       }
 
-      const { data: postsData } = await supabase.from("posts").select(`*, author:profiles(*), shared_post:shared_post_id(*, author:profiles(*))`).order("created_at", { ascending: false }).range(0, PAGE_SIZE - 1);
+      const { data: postsData } = await supabase.from("posts").select(POST_SELECT).order("created_at", { ascending: false }).range(0, PAGE_SIZE - 1);
       if (postsData) {
         setPosts(postsData as Post[]);
         setPostsPage(0);
@@ -190,11 +197,15 @@ export default function Dashboard() {
         setHasMorePerks(perksData.length === PERKS_PAGE_SIZE);
       }
 
-      const { data: itemsData } = await supabase.from("marketplace_items").select(`*, seller:profiles(*)`).eq("status", "available");
+      const { data: itemsData } = await supabase.from("marketplace_items").select(MARKETPLACE_SELECT).eq("status", "available");
       if (itemsData) setExchangeItems(itemsData);
 
-      const { data: purchaseData } = await supabase.from("purchases").select("content_id").eq("user_id", uid);
-      if (purchaseData) setPurchases(purchaseData.map((p: any) => p.content_id));
+      // Ownership is current inventory, not the purchase receipt log — selling an item gives it up.
+      const { data: inventoryData } = await supabase.from("user_inventory").select(INVENTORY_SELECT).eq("user_id", uid);
+      if (inventoryData) {
+        setMyInventory(inventoryData);
+        setPurchases(inventoryData.map((i: any) => i.content_id));
+      }
 
       const { data: ledgerData } = await supabase.from("ledger").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(5);
       if (ledgerData) setTransactions(ledgerData as LedgerLog[]);
@@ -205,7 +216,7 @@ export default function Dashboard() {
       const { data: usersData } = await supabase.from("profiles").select("id, full_name, email, job_title").neq("id", uid).eq("is_active", true).order("full_name");
       if (usersData) setAllUsers(usersData as Profile[]);
 
-      const { data: networkData } = await supabase.from("connections").select(`*, requester:profiles!connections_requester_id_fkey(*), recipient:profiles!connections_recipient_id_fkey(*)`).or(`requester_id.eq.${uid},recipient_id.eq.${uid}`);
+      const { data: networkData } = await supabase.from("connections").select(CONNECTION_SELECT).or(`requester_id.eq.${uid},recipient_id.eq.${uid}`);
       if (networkData) {
         setPendingRequests(networkData.filter((n: any) => n.status === "pending" && n.recipient_id === uid));
         setMyConnections(networkData.filter((n: any) => n.status === "accepted"));
@@ -249,9 +260,9 @@ export default function Dashboard() {
       try {
         const [profRes, postRes, perkRes, mktRes] = await Promise.all([
           supabase.from("profiles").select("*").or(`full_name.ilike.%${searchQuery}%,job_title.ilike.%${searchQuery}%,department.ilike.%${searchQuery}%,location.ilike.%${searchQuery}%`).limit(5),
-          supabase.from("posts").select("*, author:profiles(*)").ilike("content", `%${searchQuery}%`).limit(3),
+          supabase.from("posts").select(POST_SELECT_BASIC).ilike("content", `%${searchQuery}%`).limit(3),
           supabase.from("internal_content").select("*").ilike("title", `%${searchQuery}%`).limit(3),
-          supabase.from("marketplace_items").select("*, seller:profiles(*)").ilike("name", `%${searchQuery}%`).limit(3),
+          supabase.from("marketplace_items").select(MARKETPLACE_SELECT_BASIC).ilike("name", `%${searchQuery}%`).limit(3),
         ]);
         setSearchResults({ profiles: profRes.data || [], posts: postRes.data || [], perks: perkRes.data || [], marketplace: mktRes.data || [] });
       } catch (err) { console.error("Search error:", err); } finally { setIsSearching(false); }
@@ -287,7 +298,7 @@ export default function Dashboard() {
       }
       const { data: saved } = await supabase
         .from("posts")
-        .select(`*, author:profiles(*), shared_post:shared_post_id(*, author:profiles(*))`)
+        .select(POST_SELECT)
         .in("id", savedArr)
         .order("created_at", { ascending: false })
         .range(from, to);
@@ -295,7 +306,7 @@ export default function Dashboard() {
     } else if (activeTab === "my_articles") {
       const { data: mine } = await supabase
         .from("posts")
-        .select(`*, author:profiles(*), shared_post:shared_post_id(*, author:profiles(*))`)
+        .select(POST_SELECT)
         .eq("author_id", user!.id)
         .order("created_at", { ascending: false })
         .range(from, to);
@@ -303,7 +314,7 @@ export default function Dashboard() {
     } else if (activeTab === "feed_popular") {
       const { data: popular } = await supabase
         .from("posts")
-        .select(`*, author:profiles(*), shared_post:shared_post_id(*, author:profiles(*))`)
+        .select(POST_SELECT)
         .order("likes_count", { ascending: false })
         .range(from, to);
       data = popular as Post[] | null;
@@ -311,7 +322,7 @@ export default function Dashboard() {
       // feed | feed_recent | feed_discover — all use chronological order
       const { data: latest } = await supabase
         .from("posts")
-        .select(`*, author:profiles(*), shared_post:shared_post_id(*, author:profiles(*))`)
+        .select(POST_SELECT)
         .order("created_at", { ascending: false })
         .range(from, to);
       data = latest as Post[] | null;
@@ -373,7 +384,7 @@ export default function Dashboard() {
         imageUrl = publicUrlData.publicUrl;
       }
     }
-    const { data } = await supabase.from("posts").insert({ author_id: user!.id, content: newPostContent, image_url: imageUrl }).select(`*, author:profiles(*)`).single();
+    const { data } = await supabase.from("posts").insert({ author_id: user!.id, content: newPostContent, image_url: imageUrl }).select(POST_SELECT_BASIC).single();
     if (data) { setPosts([data as Post, ...posts]); setNewPostContent(""); setNewPostImage(null); }
     setIsPosting(false);
   };
@@ -383,10 +394,11 @@ export default function Dashboard() {
     if (purchases.includes(perk.id)) { alert("You already own this perk!"); return; }
     setIsPurchasing(perk.id);
     try {
-      const { error } = await supabase.rpc("purchase_perk", { user_id: user!.id, perk_id: perk.id, perk_price: perk.price });
+      const { error } = await supabase.rpc("purchase_perk", { p_perk_id: perk.id });
       if (error) throw error;
       setBalance(balance - perk.price);
       setPurchases([...purchases, perk.id]);
+      setMyInventory((prev) => [...prev, { content_id: perk.id, user_id: user!.id, content: perk }]);
       alert(`Successfully unlocked ${perk.title}! Enjoy.`);
     } catch (err: any) { alert(`Purchase failed: ${err.message}`); } finally { setIsPurchasing(null); }
   };
@@ -400,7 +412,7 @@ export default function Dashboard() {
   };
 
   const handleAccept = async (connId: string) => {
-    const { data, error } = await supabase.from("connections").update({ status: "accepted" }).eq("id", connId).select(`*, requester:profiles!connections_requester_id_fkey(*), recipient:profiles!connections_recipient_id_fkey(*)`).single();
+    const { data, error } = await supabase.from("connections").update({ status: "accepted" }).eq("id", connId).select(CONNECTION_SELECT).single();
     if (data && !error) { setPendingRequests(pendingRequests.filter((p) => p.id !== connId)); setMyConnections([...myConnections, data]); }
   };
 
@@ -416,10 +428,9 @@ export default function Dashboard() {
   const handleSendCoins = async (recipientId: string, amount: number, note: string) => {
     try {
       const { error } = await supabase.rpc("transfer_coins", {
-        sender_id: user!.id,
-        recipient_id: recipientId,
-        amount,
-        note
+        p_recipient_id: recipientId,
+        p_amount: amount,
+        p_note: note
       });
       if (error) throw error;
 
@@ -438,24 +449,56 @@ export default function Dashboard() {
     }
   };
 
-  const handleCreateExchangeItem = async (name: string, description: string, price: number, imageUrl?: string) => {
-    const { data, error } = await supabase.from("marketplace_items").insert({
-      seller_id: user!.id,
-      name,
-      description,
-      price,
-      image_url: imageUrl || null,
-      status: 'available'
-    }).select(`*, seller:profiles(*)`).single();
+  const handleListInventoryItem = async (contentId: string, price: number) => {
+    const { data: listingId, error } = await supabase.rpc("list_inventory_item", {
+      p_content_id: contentId,
+      p_price: price,
+    });
 
     if (error) {
       alert(`Failed to list item: ${error.message}`);
       return;
     }
-    if (data) {
-      setExchangeItems([data, ...exchangeItems]);
-      alert("Item listed successfully!");
-      setIsListExchangeItemModalOpen(false);
+
+    const { data } = await supabase
+      .from("marketplace_items")
+      .select(MARKETPLACE_SELECT)
+      .eq("id", listingId)
+      .single();
+
+    if (data) setExchangeItems([data, ...exchangeItems]);
+    alert("Item listed successfully!");
+    setIsListExchangeItemModalOpen(false);
+  };
+
+  const handleBuyExchangeItem = async (item: any) => {
+    if (item.seller_id === user!.id) return;
+    if (!confirm(`Buy "${item.name}" for ${item.price}¢?`)) return;
+
+    setIsBuyingItem(item.id);
+    try {
+      const { error } = await supabase.rpc("purchase_marketplace_item", { p_item_id: item.id });
+      if (error) throw error;
+
+      setExchangeItems((prev) => prev.filter((i) => i.id !== item.id));
+      setBalance((prev) => prev - item.price);
+
+      // Ownership transferred to us — the item now counts as unlocked.
+      if (item.content_id) {
+        setPurchases((prev) => [...prev, item.content_id]);
+        setMyInventory((prev) => [...prev, { content_id: item.content_id, user_id: user!.id, content: item.content }]);
+      }
+
+      const { data: ledgerData } = await supabase.from("ledger").select("*").eq("user_id", user!.id).order("created_at", { ascending: false }).limit(5);
+      if (ledgerData) setTransactions(ledgerData as LedgerLog[]);
+      const { data: fullLedgerData } = await supabase.from("ledger").select("*").eq("user_id", user!.id).order("created_at", { ascending: false });
+      if (fullLedgerData) setAllTransactions(fullLedgerData as LedgerLog[]);
+
+      alert(`Purchased "${item.name}"!`);
+    } catch (err: any) {
+      alert(`Purchase failed: ${err.message}`);
+    } finally {
+      setIsBuyingItem(null);
     }
   };
 
@@ -522,7 +565,7 @@ export default function Dashboard() {
   const toggleComments = async (postId: string) => {
     if (expandedComments[postId]) { const e = { ...expandedComments }; delete e[postId]; setExpandedComments(e); return; }
     setIsCommentLoading((prev) => ({ ...prev, [postId]: true }));
-    const { data } = await supabase.from("post_comments").select(`*, user:profiles(*)`).eq("post_id", postId).order("created_at", { ascending: true });
+    const { data } = await supabase.from("post_comments").select(COMMENT_SELECT).eq("post_id", postId).order("created_at", { ascending: true });
     
     // Group comments into parent and replies
     if (data) {
@@ -544,7 +587,7 @@ export default function Dashboard() {
     const inputKey = parentCommentId || postId;
     const content = commentInputs[inputKey];
     if (!content?.trim()) return;
-    const { data, error } = await supabase.from("post_comments").insert({ post_id: postId, user_id: user!.id, content, parent_id: parentCommentId || null }).select(`*, user:profiles(*)`).single();
+    const { data, error } = await supabase.from("post_comments").insert({ post_id: postId, user_id: user!.id, content, parent_id: parentCommentId || null }).select(COMMENT_SELECT).single();
     if (data && !error) {
       if (parentCommentId) {
         setExpandedComments((prev) => {
@@ -616,15 +659,7 @@ export default function Dashboard() {
       setUnreadCount((prev) => Math.max(0, prev - 1));
     }
 
-    // 3. Navigate — use n.link if the DB provided one, otherwise fall back to type-based routing
-    if (n.link) {
-      // link values set by DB triggers, e.g. "feed", "departments", "profile", or a post anchor
-      const tab = n.link as ActiveTab;
-      setActiveTab(tab);
-      return;
-    }
-
-    // Type-based fallback navigation
+    // 3. Navigate based on the notification type
     switch (n.type) {
       case "connection_request":
       case "connection_accepted":
@@ -636,7 +671,7 @@ export default function Dashboard() {
         if (n.source_id) {
           let post = posts.find((p) => p.id === n.source_id);
           if (!post) {
-            const { data } = await supabase.from("posts").select(`*, author:profiles(*)`).eq("id", n.source_id).single();
+            const { data } = await supabase.from("posts").select(POST_SELECT_BASIC).eq("id", n.source_id).single();
             if (data) {
               post = data as Post;
             }
@@ -716,7 +751,8 @@ export default function Dashboard() {
     selectedProfile, setSelectedProfile, handleConnect, handleAccept, handleDecline,
     perks, purchases, setPurchases, exchangeItems, setExchangeItems, isPurchasing, handlePurchase, transactions,
     allTransactions, allUsers, isSendCoinsModalOpen, setIsSendCoinsModalOpen, handleSendCoins,
-    isListExchangeItemModalOpen, setIsListExchangeItemModalOpen, handleCreateExchangeItem,
+    isListExchangeItemModalOpen, setIsListExchangeItemModalOpen, handleListInventoryItem,
+    isBuyingItem, handleBuyExchangeItem, myInventory,
     departments, myMembership, setMyMembership, myPendingDeptRequest, setMyPendingDeptRequest,
     selectedDept, setSelectedDept, deptMembers, isDeptLoading,
     handleOpenDept, handleJoinRequest, handleLeaveDept, handleApproveMember, handleRemoveMember,
@@ -832,7 +868,7 @@ export default function Dashboard() {
                           {n.type === "dept_accepted" && <UserCheck className="w-4 h-4" />}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs text-slate-700 leading-snug">{n.message || n.content}</p>
+                          <p className="text-xs text-slate-700 leading-snug">{n.message}</p>
                           <p className="text-[10px] text-slate-400 mt-1 font-medium">{new Date(n.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
                           {n.type === "connection_request" && n.source_id && (
                             <div className="flex gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
@@ -954,14 +990,33 @@ export default function Dashboard() {
                   )}
                   {exchangeItems.map((item: any) => (
                     <div key={item.id} className="flex items-center justify-between p-2 bg-white rounded-xl shadow-sm border border-slate-100">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 bg-slate-100 rounded flex items-center justify-center text-[10px] font-bold">📦</div>
-                        <div>
-                          <p className="text-[10px] font-bold text-slate-800">{item.name}</p>
-                          <p className="text-[8px] text-slate-400">by {item.seller?.full_name}</p>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-8 h-8 bg-slate-100 rounded flex items-center justify-center shrink-0 overflow-hidden">
+                          {item.image_url ? (
+                            <img src={item.image_url} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            contentTypeIcon(item.content?.content_type, "w-4 h-4")
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-bold text-slate-800 truncate">{item.name}</p>
+                          <p className="text-[8px] text-slate-400 truncate">by {item.seller?.full_name}</p>
                         </div>
                       </div>
-                      <span className="text-[10px] font-black text-primary-600">{item.price} ¢</span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[10px] font-black text-primary-600">{item.price} ¢</span>
+                        {item.seller_id === user?.id ? (
+                          <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest px-2 py-1">Yours</span>
+                        ) : (
+                          <button
+                            onClick={() => handleBuyExchangeItem(item)}
+                            disabled={isBuyingItem === item.id}
+                            className="text-[8px] font-black text-white bg-primary-600 hover:bg-primary-700 disabled:opacity-50 px-2.5 py-1 rounded-lg uppercase tracking-widest transition-colors"
+                          >
+                            {isBuyingItem === item.id ? "…" : "Buy"}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>

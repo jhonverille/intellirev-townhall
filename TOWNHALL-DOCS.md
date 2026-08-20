@@ -1,7 +1,7 @@
 # TOWNHALL — Full Reference Documentation
 
 > Generated: 2026-07-01  
-> Last Updated: 2026-08-20 — All 22 known issues resolved. Priority 1, 2, and 3 complete. Type reference, component guide, and roadmap refreshed to match current code.  
+> Last Updated: 2026-08-20 — All 22 known issues resolved (Priority 1, 2, and 3 complete). Employee Exchange reworked from free-text listings into an inventory-backed resale market: added `user_inventory`, a `transferable` flag for non-tradeable recognition items, and a 10% resale burn as a coin sink. **Security: all coin-moving RPCs now derive the acting user from `auth.uid()` — they previously accepted it as a parameter, allowing any user to spend another's balance (see §4.7).** Added a My Collection view, shared query/content-type helpers (§4.5), and corrected the `Notification` interface, which declared four columns that do not exist. See §4.6 and §4.7.  
 > Scope: Complete codebase audit, architecture reference, component guide, known issues, and work roadmap.
 
 ---
@@ -44,7 +44,7 @@
 |---|---|
 | Social Feed | Employees post updates, attach images, like, comment (with nested replies), share, and save posts |
 | Office Perks | Admin-curated movies and games purchasable with HR Coins |
-| Employee Exchange | User-to-user marketplace for listing and browsing items |
+| Employee Exchange | Secondary market: employees resell internal digital items they own (a movie unlocked from Office Perks, cosmetics, etc.) to each other at their own price |
 | Departments | Hierarchical org units; employees request to join, department heads approve/reject |
 | Network | LinkedIn-style connection system with follow requests and a colleague suggestion feed |
 | Wallet | Coin balance display and transaction ledger |
@@ -145,7 +145,8 @@ src/app/page.tsx (Dashboard)
 ├── <aside> (right)                Right sidebar
 │   ├── <WalletWidget />
 │   ├── <OfficePerksWidget />
-│   ├── Employee Exchange (inline) ← "List Item" opens <ListExchangeItemModal />
+│   ├── Employee Exchange (inline) ← "List Item" opens <ListExchangeItemModal />;
+│   │                                 each listing has a Buy button (purchase_marketplace_item RPC)
 │   └── <NetworkWidget />
 │
 └── Modals (portal-level)
@@ -200,7 +201,17 @@ src/app/page.tsx (Dashboard)
 |---|---|---|
 | `src/lib/supabase.ts` | `createBrowserClient` (SSR) | Singleton browser client used by all client components |
 | `src/middleware.ts` | `createServerClient` (edge) | Validates session on every request; redirects unauthenticated users to `/login`; signs out deactivated users (`is_active === false` in `app_metadata`) |
+| `src/lib/queries.ts` | — | **Shared select strings.** Every embedded profile composes `PROFILE_FIELDS`, so adding a joined field to authors/commenters/peers is a one-line change here. |
+| `src/lib/contentType.tsx` | — | **Catalog-type presentation** (`contentTypeIcon`, `contentTypeLabel`, `contentTypeAction`). |
 
+- **Never inline a select string with an embedded profile.** Use the constants in `src/lib/queries.ts`.
+  These were previously copy-pasted across ~16 call sites — the post select alone appeared 9 times,
+  including all four `loadMorePosts` branches. Missing one when adding a joined field produces a
+  particularly nasty bug: the field is present on initial load and silently vanishes after "Load More".
+- **Never write a `content_type === 'movie' ? … : …` ternary.** Use `contentTypeIcon`/`contentTypeLabel`.
+  That binary ternary was duplicated in four files, so every catalog type added after movie/game
+  rendered as a blue gamepad with no compile error. `Perk.content_type` is now a union type so a new
+  type surfaces as a type error instead.
 - **No server actions or API routes exist.** All database operations are performed directly from client components via the browser client.
 - **Realtime:** Notifications use a Supabase channel subscription (`postgres_changes` on the `notifications` table filtered by `user_id`). The channel is created on auth state change and cleaned up on unmount.
 
@@ -215,21 +226,40 @@ src/app/page.tsx (Dashboard)
 | `post_saves` | User–post save join table |
 | `post_shares` | User–post share join table |
 | `comment_likes` | User–comment like join table |
-| `internal_content` | Office perks (title, description, price, content_type, thumbnail_url) — maps to `Perk` type |
-| `purchases` | User perk purchase records (user_id, content_id) |
+| `internal_content` | Catalog of ownable items (title, description, price, content_type, thumbnail_url, content_url, `transferable`) — maps to `Perk` type. `transferable = false` marks recognition items (badges) that may never be listed for resale. |
+| `purchases` | Append-only **receipt log** (user_id, content_id, amount_paid, created_at). Not an ownership table — it once was, and carried `UNIQUE(user_id, content_id)`, but that constraint made it impossible to re-buy an item you had sold, so it was dropped. Multiple rows per user+item are expected and correct. |
 | `ledger` | Coin transaction log (user_id, amount, transaction_type, description) |
-| `marketplace_items` | Employee Exchange listings (name, price, status, seller via `profiles`) |
+| `user_inventory` | **Current ownership** (user_id, content_id, acquired_at, acquired_from). Unique on (user_id, content_id) — you cannot own two of the same item. This is the source of truth for what a user owns; `purchases` is only a receipt log and does **not** reflect items given up in a resale. |
+| `marketplace_items` | Employee Exchange listings — a resale of something the seller owns. `content_id` FKs to `internal_content`; name/description/image are denormalized copies taken at listing time. Also: price, status (available/sold/hidden), seller_id, buyer_id. |
 | `departments` | Org departments (name, description, color, head_id, is_active) |
 | `department_members` | Membership (department_id, user_id, role: head/member, status: pending/accepted) |
 | `connections` | Network connections (requester_id, recipient_id, status: pending/accepted) |
-| `notifications` | User notifications (user_id, actor_id, type, content, link, is_read) |
+| `notifications` | User notifications — the real columns are exactly `(id, user_id, type, message, source_id, is_read, created_at)`. There is **no** `actor_id`, `content`, or `link` column. All rows are written by DB triggers (`notify_on_like`, `notify_on_connection`, `notify_on_dept_request`, `notify_on_new_perk`, `transfer_coins`), every one inserting `(user_id, type, message, source_id)`. |
 | `platform_features` | Feature flag toggles (key, label, category, is_active) |
 
 ### 4.7 Coin Economy
 
 - The internal currency unit is **HR Coins** (displayed as `¢`).
 - Balances are stored on the `profiles.balance` column.
-- **All purchases must go through the `purchase_perk` Supabase RPC** (atomic transaction) — never via direct table writes. This prevents double-spend.
+- **All purchases must go through a Supabase RPC** (atomic transaction) — never via direct table writes. This prevents double-spend. All are row-locked and `SECURITY DEFINER`:
+
+| RPC | Purpose |
+|---|---|
+| `purchase_perk(p_perk_id)` | Buy from the company (primary market). Debits the buyer, writes a `purchases` receipt **and** a `user_inventory` row. Rejects if the user already owns the item. The **price is read from the catalog**, never supplied by the caller. |
+| `list_inventory_item(p_content_id, p_price)` | List an owned item for resale. Rejects if the seller doesn't own it, if the item is `transferable = false`, or if they already have it listed. Returns the new listing id. |
+| `purchase_marketplace_item(p_item_id)` | Buy from another employee (secondary market). Transfers the `user_inventory` row from seller to buyer, marks the listing `sold`, and voids the seller's other active listings of it. Rejects self-purchase, buying what you already own, and a seller who no longer owns the item. |
+| `transfer_coins(p_recipient_id, p_amount, p_note)` | Peer-to-peer coin gift, no item involved. |
+
+> **Every one of these derives the acting user from `auth.uid()` internally and takes no actor
+> parameter.** They previously accepted the actor as an argument, and because they are
+> `SECURITY DEFINER` (RLS does not apply inside them), any authenticated user could pass a colleague's
+> uuid to spend their coins or list their property — and `purchase_perk` additionally trusted a
+> caller-supplied `perk_price`, so any perk could be bought for 0¢. The old signatures were **dropped**,
+> not merely replaced, so the vulnerable overloads are no longer callable. Any new RPC must follow the
+> same rule: derive the actor, never accept it.
+
+- **Resale carries a 10% fee that is burned**, not paid to anyone: the buyer pays the full price, the seller receives `price - floor(price * 0.10)`, and the difference leaves circulation. This is the economy's only coin sink — without it, admin grants would inflate the supply indefinitely.
+- **Ownership lives in `user_inventory`, not `purchases`.** Selling an item removes it from your inventory, so a sold perk reverts to locked/purchasable in the Office Perks widget. Any code checking "does this user own X" must read inventory.
 - The `ledger` table logs every coin transaction for audit and display in the Wallet widget.
 - Admins can manually set a user's balance via the Admin Panel (direct `profiles` update).
 
@@ -384,15 +414,19 @@ interface PlatformFeature {
 interface Notification {
   id: string;
   user_id: string;
-  actor_id?: string;
-  type: string;   // 'connection_request' | 'connection_accepted' | 'post_like' | 'new_perk' | 'dept_request' | 'dept_accepted'
-  content: string;
-  link?: string;  // Consumed by handleNotificationClick() for type-based routing — see Issue #10 (resolved)
+  type: string;         // 'connection_request' | 'connection_accepted' | 'post_like' | 'post_comment'
+                        // | 'post_share' | 'new_perk' | 'dept_request' | 'dept_accepted' | 'transfer'
+  message: string;      // NOT NULL in the DB
+  source_id?: string;   // post id, connection id, etc. — meaning depends on `type`
   is_read: boolean;
   created_at: string;
-  actor?: Profile;
 }
 ```
+⚠️ **This interface previously declared `actor_id`, `content`, `link`, and `actor?: Profile` — none of
+which exist as columns.** The fabricated `link` field made the `if (n.link)` short-circuit in
+`handleNotificationClick` permanently dead code, because `link` was never selected and so was always
+`undefined`; routing has always fallen through to the type-based `switch`. That dead branch has been
+removed and the interface now matches the table. Routing is by `type` only.
 
 ---
 
@@ -461,7 +495,8 @@ const PERKS_PAGE_SIZE = 4;  // perks per page
 | `handleUpdateProfile` | `() => Promise<void>` | Saves profile form changes |
 | `handleAvatarUpload` | `(file: File) => Promise<void>` | Uploads a profile photo to Supabase Storage (`avatars` bucket) and saves the URL to `profiles.avatar_url` |
 | `handleSendCoins` | `(recipientId: string, amount: number, note: string) => Promise<void>` | Calls the `transfer_coins` RPC for peer-to-peer coin transfer |
-| `handleCreateExchangeItem` | `(name, description, price, imageUrl?) => Promise<void>` | Inserts a new Employee Exchange listing |
+| `handleListInventoryItem` | `(contentId: string, price: number) => Promise<void>` | Lists an owned item for resale via the `list_inventory_item` RPC |
+| `handleBuyExchangeItem` | `(item: any) => Promise<void>` | Confirms, then calls the `purchase_marketplace_item` RPC to buy an Exchange listing |
 | `handleJoinRequest` | `(deptId: string) => Promise<void>` | Submits department join request |
 | `handleLeaveDept` | `() => Promise<void>` | Removes current user from their department |
 | `handleApproveMember` | `(memberId: string) => Promise<void>` | Department head approves a pending member |
@@ -580,7 +615,14 @@ Sections are rendered in `<main>` conditional on `activeTab`. They receive all d
 **Sections:**
 1. Profile header — gradient cover, avatar initial, name, title, department, Edit/Save button
 2. Personal details grid — Full Name, Job Title, Department, Location, Skills (tags), Interests (tags), Bio
-3. Connections grid — lists all accepted connections, clicking opens `ProfileModal`
+3. **My Collection** — everything in `myInventory`, grouped by `content_type` in a stable order.
+   Shows a "2nd hand" chip when `acquired_from` is set and a "Listed" chip when the item is currently
+   up for sale on the Exchange (cross-referenced against `exchangeItems`, since listing does not
+   remove an item from your inventory — only a completed sale does).
+   **Cards key on `content_id`, not `id`:** the optimistic patches in `handlePurchase` and
+   `handleBuyExchangeItem` push rows that have no `id` yet, so keying on `id` yields
+   `key={undefined}` for anything bought in the current session.
+4. Connections grid — lists all accepted connections, clicking opens `ProfileModal`
 
 **Edit mode:** Toggled by `isEditingProfile`. All fields switch to `<input>` elements bound to `profileForm` state. Saving calls `handleUpdateProfile()`.
 
@@ -703,7 +745,9 @@ Modals are rendered at the bottom of `Dashboard`'s JSX tree (outside the grid la
 **Trigger:** `isListExchangeItemModalOpen === true` (opened from the Employee Exchange "LIST ITEM" button)  
 **Close:** Click backdrop, X, or after a successful submission
 
-**Flow:** Form for name, description, price, and optional image URL; validates required fields and a non-negative price, then calls `handleCreateExchangeItem(...)`, which inserts into `marketplace_items` with `status: 'available'`.
+**Flow:** Shows a picker of items the user currently owns (from `myInventory`) that are tradeable and not already listed, plus a price field that previews the post-fee payout. Calls `handleListInventoryItem(contentId, price)`. If there is nothing listable, renders an empty state instead of a form.
+
+> **Note:** this modal was originally a free-text form (type any item name, description, price). That let users list things they didn't own — the listing wasn't backed by anything. It was replaced with the inventory picker when the Exchange became a resale market for internal digital assets.
 
 ---
 
@@ -805,6 +849,12 @@ The `+ LIST ITEM` button in the Employee Exchange widget has no `onClick` handle
 
 **Expected behavior:**  
 Clicking "LIST ITEM" should open a modal with a form (item name, description, price) that inserts into the `marketplace_items` table with `status = 'available'` and refreshes the exchange list.
+
+**2026-08-20 addendum — purchase flow added:** listing was implemented, but the Exchange had no way to actually *buy* an item — it was a read-only board with a form bolted on. Added `handleBuyExchangeItem` (`page.tsx`) calling a new `purchase_marketplace_item(p_item_id, p_buyer_id)` Postgres RPC: row-locks the item and buyer's profile, validates availability/self-purchase/balance, atomically deducts the buyer and credits the seller, marks the item `sold`, and logs both sides to `ledger`. A `buyer_id` column was added to `marketplace_items`. Each listing in the sidebar now shows a "Buy" button (or "Yours" for your own listings), with a `confirm()` prompt before purchase, matching the existing confirm-dialog pattern used for post/department deletion elsewhere in the app.
+
+Two bugs surfaced during testing and were fixed before landing:
+- Adding the `buyer_id` foreign key made every `seller:profiles(*)` embedded-resource query in `page.tsx` ambiguous (Supabase couldn't tell which FK to embed through), returning HTTP 300/`PGRST201` and silently emptying the Exchange list (the fetch's error wasn't logged). Fixed by qualifying the embed: `seller:profiles!marketplace_items_seller_id_fkey(*)`.
+- The RPC's own parameter name `buyer_id` collided with the `marketplace_items.buyer_id` column inside the function body, causing a `42702 column reference "buyer_id" is ambiguous` error on every call. Fixed by renaming the parameters to `p_item_id`/`p_buyer_id`.
 
 ---
 

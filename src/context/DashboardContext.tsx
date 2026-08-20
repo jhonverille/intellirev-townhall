@@ -105,7 +105,10 @@ export interface DashboardContextValue {
   handleSendCoins: (recipientId: string, amount: number, note: string) => Promise<void>;
   isListExchangeItemModalOpen: boolean;
   setIsListExchangeItemModalOpen: (v: boolean) => void;
-  handleCreateExchangeItem: (name: string, description: string, price: number, imageUrl?: string) => Promise<void>;
+  handleListInventoryItem: (contentId: string, price: number) => Promise<void>;
+  isBuyingItem: string | null;
+  handleBuyExchangeItem: (item: any) => Promise<void>;
+  myInventory: any[];
 
   // Departments
   departments: Department[];

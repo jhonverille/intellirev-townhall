@@ -4,6 +4,7 @@ import React from "react";
 import { useDashboard } from "@/context/DashboardContext";
 import { X, Share2, History } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { POST_SELECT } from "@/lib/queries";
 
 export function ShareModal() {
   const {
@@ -36,7 +37,7 @@ export function ShareModal() {
           shared_post_id: shareModalPost.id,
           share_comment: shareComment.trim() || null,
         })
-        .select(`*, author:profiles(*), shared_post:shared_post_id(*, author:profiles(*))`)
+        .select(POST_SELECT)
         .single();
 
       if (!insertError && newPost) {

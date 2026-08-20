@@ -2,11 +2,9 @@
 
 import React from "react";
 import { useDashboard } from "@/context/DashboardContext";
-import {
-  Wallet, History, Send, ShoppingBag,
-  Tv, Gamepad2, ShieldCheck
-} from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { Perk } from "@/types";
+import { contentTypeIcon, contentTypeAction, contentTypeLabel } from "@/lib/contentType";
 
 export function OfficePerksWidget() {
   const { perks, purchases, isPurchasing, handlePurchase, balance, transactions, hasMorePerks, isLoadingMorePerks, loadMorePerks } = useDashboard();
@@ -42,7 +40,7 @@ export function OfficePerksWidget() {
               {perk.thumbnail_url ? (
                 <img src={perk.thumbnail_url} alt="" className="w-full h-full object-cover" />
               ) : (
-                perk.content_type === "movie" ? <Tv className="w-7 h-7 text-red-500" /> : <Gamepad2 className="w-7 h-7 text-blue-500" />
+                contentTypeIcon(perk.content_type, "w-7 h-7")
               )}
               {purchases.includes(perk.id) && (
                 <div className="absolute inset-0 bg-primary-600/10 flex items-center justify-center">
@@ -69,14 +67,14 @@ export function OfficePerksWidget() {
                       window.open(perk.content_url, "_blank", "noopener,noreferrer");
                     }
                   }}
-                  title={perk.content_url ? `Open ${perk.content_type === "movie" ? "movie" : "game"}` : "Content URL not set — contact admin"}
+                  title={perk.content_url ? `Open ${contentTypeLabel(perk.content_type).toLowerCase()}` : "Content URL not set — contact admin"}
                   className={`mt-2 px-3 py-1 rounded-lg text-[8px] font-black uppercase tracking-widest transition-colors ${
                     perk.content_url
                       ? "bg-primary-600 hover:bg-primary-700 text-white cursor-pointer"
                       : "bg-slate-200 text-slate-400 cursor-not-allowed"
                   }`}
                 >
-                  {perk.content_type === "movie" ? "Watch" : "Play"}
+                  {contentTypeAction(perk.content_type)}
                 </button>
               )}
             </div>
