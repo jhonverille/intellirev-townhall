@@ -14,6 +14,7 @@ export function NetworkWidget() {
     setSelectedProfile,
     handleConnect,
     handleAccept,
+    handleDecline,
   } = useDashboard();
 
   return (
@@ -32,8 +33,10 @@ export function NetworkWidget() {
             {pendingRequests.map((req) => (
               <div key={req.id} className="flex items-center justify-between bg-primary-50/50 border border-primary-100 p-2 rounded-xl">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 bg-white border border-primary-100 rounded-full flex items-center justify-center text-xs font-bold text-primary-700">
-                    {req.requester.full_name?.charAt(0)}
+                  <div className="w-8 h-8 bg-white border border-primary-100 rounded-full overflow-hidden flex items-center justify-center text-xs font-bold text-primary-700">
+                    {req.requester.avatar_url
+                      ? <img src={req.requester.avatar_url} alt={req.requester.full_name || ""} className="w-full h-full object-cover" />
+                      : req.requester.full_name?.charAt(0)}
                   </div>
                   <div>
                     <p className="text-xs font-bold text-slate-800">{req.requester.full_name}</p>
@@ -44,7 +47,7 @@ export function NetworkWidget() {
                   <button onClick={() => handleAccept(req.id)} className="p-1.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors">
                     <Check className="w-3 h-3" />
                   </button>
-                  <button className="p-1.5 bg-slate-200 text-slate-600 rounded-lg hover:bg-slate-300 transition-colors">
+                  <button onClick={() => handleDecline(req.id)} className="p-1.5 bg-slate-200 text-slate-600 rounded-lg hover:bg-slate-300 transition-colors">
                     <X className="w-3 h-3" />
                   </button>
                 </div>
@@ -64,8 +67,10 @@ export function NetworkWidget() {
                 className="flex items-center gap-2 cursor-pointer group"
                 onClick={() => setSelectedProfile(colleague)}
               >
-                <div className="w-8 h-8 bg-slate-100 border border-slate-200 rounded-full flex items-center justify-center text-xs font-bold text-slate-600 group-hover:bg-primary-100 group-hover:text-primary-700 group-hover:border-primary-200 transition-colors">
-                  {colleague.full_name?.charAt(0)}
+                <div className="w-8 h-8 bg-slate-100 border border-slate-200 rounded-full overflow-hidden flex items-center justify-center text-xs font-bold text-slate-600 group-hover:ring-2 group-hover:ring-primary-300 transition-all">
+                  {colleague.avatar_url
+                    ? <img src={colleague.avatar_url} alt={colleague.full_name || ""} className="w-full h-full object-cover" />
+                    : <span className="group-hover:text-primary-700">{colleague.full_name?.charAt(0)}</span>}
                 </div>
                 <div>
                   <p className="text-xs font-bold text-slate-800 group-hover:text-primary-600 transition-colors">{colleague.full_name}</p>
@@ -82,26 +87,31 @@ export function NetworkWidget() {
         {myConnections.length > 0 && (
           <div className="pt-4 border-t border-slate-100">
             <p className="text-[10px] uppercase font-bold text-slate-400 tracking-widest pl-1 mb-2">Connected ({myConnections.length})</p>
-            <div className="flex flex-wrap gap-2">
+            <div className="space-y-1">
               {myConnections.map((conn) => {
                 const peer = conn.requester_id === user?.id ? conn.recipient : conn.requester;
                 return (
                   <div
                     key={conn.id}
                     onClick={() => setSelectedProfile(peer)}
-                    className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 px-2 py-1 rounded-full cursor-pointer transition-colors"
-                    title={peer?.full_name}
+                    className="flex items-center gap-2 p-2 hover:bg-slate-50 rounded-xl cursor-pointer border border-transparent hover:border-slate-100 transition-colors group"
                   >
-                    <div className="w-4 h-4 bg-white rounded-full flex items-center justify-center text-[8px] font-bold text-slate-600">
-                      {peer?.full_name?.charAt(0)}
+                    <div className="w-8 h-8 bg-slate-100 border border-slate-200 rounded-full overflow-hidden flex items-center justify-center text-xs font-bold text-slate-600 group-hover:ring-2 group-hover:ring-primary-300 transition-all shrink-0">
+                      {peer?.avatar_url
+                        ? <img src={peer.avatar_url} alt={peer?.full_name || ""} className="w-full h-full object-cover" />
+                        : <span className="group-hover:text-primary-700">{peer?.full_name?.charAt(0)}</span>}
                     </div>
-                    <span className="text-[10px] font-bold text-slate-700">{peer?.full_name?.split(" ")[0]}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-slate-800 group-hover:text-primary-600 transition-colors truncate">{peer?.full_name}</p>
+                      <p className="text-[10px] text-slate-400 uppercase truncate">{peer?.job_title || peer?.role}</p>
+                    </div>
                   </div>
                 );
               })}
             </div>
           </div>
         )}
+
       </div>
     </div>
   );

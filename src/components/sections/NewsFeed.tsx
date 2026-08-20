@@ -1,12 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useMemo, useState } from "react";
 import { useDashboard } from "@/context/DashboardContext";
 import {
   ThumbsUp, MessageCircle, Share2, Send, MoreVertical,
-  Bookmark, ChevronDown
+  Bookmark, ChevronDown, Pencil, Trash2, Check, X as XIcon
 } from "lucide-react";
-import { Post } from "@/types";
+import { Post, Comment } from "@/types";
 
 export function NewsFeed() {
   const {
@@ -37,18 +37,45 @@ export function NewsFeed() {
     handlePostComment,
     handleCommentLike,
     setShareModalPost,
+    hasMorePosts,
+    isLoadingMorePosts,
+    loadMorePosts,
+    handleEditPost,
+    handleDeletePost,
+    setViewImagePost,
   } = useDashboard();
 
-  let filteredPosts = [...posts];
-  if (activeTab === "saved_posts") {
-    filteredPosts = filteredPosts.filter((p) => savedPostIds.has(p.id));
-  } else if (activeTab === "feed_popular") {
-    filteredPosts = filteredPosts.sort((a, b) => (b.likes_count || 0) - (a.likes_count || 0));
-  } else if (activeTab === "feed_discover") {
-    filteredPosts = filteredPosts.sort(() => Math.random() - 0.5);
-  } else if (activeTab === "my_articles") {
-    filteredPosts = filteredPosts.filter((p) => p.author_id === user?.id);
-  }
+  // Post action menu state
+  const [openMenuPostId, setOpenMenuPostId] = useState<string | null>(null);
+  const [editingPostId, setEditingPostId] = useState<string | null>(null);
+  const [editContent, setEditContent] = useState("");
+
+  // Discover shuffle is computed separately so it only re-runs when `posts`
+  // changes — not on unrelated state changes like saving/liking a post.
+  const shuffledPosts = useMemo(() => {
+    const base = [...posts];
+    for (let i = base.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [base[i], base[j]] = [base[j], base[i]];
+    }
+    return base;
+  }, [posts]);
+
+  const filteredPosts = useMemo(() => {
+    if (activeTab === "saved_posts") {
+      return posts.filter((p) => savedPostIds.has(p.id));
+    }
+    if (activeTab === "feed_popular") {
+      return [...posts].sort((a, b) => (b.likes_count || 0) - (a.likes_count || 0));
+    }
+    if (activeTab === "feed_discover") {
+      return shuffledPosts;
+    }
+    if (activeTab === "my_articles") {
+      return posts.filter((p) => p.author_id === user?.id);
+    }
+    return posts;
+  }, [posts, activeTab, savedPostIds, user?.id, shuffledPosts]);
 
   return (
     <>
@@ -70,8 +97,12 @@ export function NewsFeed() {
       {/* Create Post */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
         <div className="flex gap-4">
-          <div className="w-10 h-10 bg-primary-100 text-primary-700 rounded-full flex items-center justify-center text-sm font-bold border border-primary-200">
-            {profile?.full_name?.split(" ").map((n: string) => n[0]).join("") || "👤"}
+          <div className="w-12 h-12 bg-primary-100 text-primary-700 rounded-full flex items-center justify-center text-sm font-bold border border-primary-200 overflow-hidden shrink-0">
+            {profile?.avatar_url ? (
+              <img src={profile.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+            ) : (
+              profile?.full_name?.split(" ").map((n: string) => n[0]).join("") || "👤"
+            )}
           </div>
           <input
             type="text"
@@ -134,8 +165,12 @@ export function NewsFeed() {
               {isSharedPost ? (
                 <div className="px-6 pt-5 pb-3 flex items-center justify-between">
                   <div className="flex items-start gap-3">
-                    <div className="w-9 h-9 bg-slate-100 rounded-full flex items-center justify-center text-xs font-black border border-slate-200 text-primary-700 shrink-0">
-                      {post.author?.full_name?.split(" ").map((n: string) => n[0]).join("") || "👤"}
+                    <div className="w-11 h-11 bg-slate-100 rounded-full flex items-center justify-center text-xs font-black border border-slate-200 text-primary-700 shrink-0 overflow-hidden">
+                      {post.author?.avatar_url ? (
+                        <img src={post.author.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+                      ) : (
+                        post.author?.full_name?.split(" ").map((n: string) => n[0]).join("") || "👤"
+                      )}
                     </div>
                     <div>
                       <p className="text-sm text-slate-700 leading-snug">
@@ -163,8 +198,12 @@ export function NewsFeed() {
               ) : (
                 <div className="px-6 pt-5 pb-3 flex items-center justify-between">
                   <div className="flex gap-3 items-center">
-                    <div className="w-10 h-10 bg-slate-100 rounded-lg flex items-center justify-center text-sm font-black border border-slate-200 text-primary-700">
-                      {post.author?.full_name?.split(" ").map((n: string) => n[0]).join("") || "👤"}
+                    <div className="w-12 h-12 bg-slate-100 rounded-lg flex items-center justify-center text-sm font-black border border-slate-200 text-primary-700 overflow-hidden shrink-0">
+                      {post.author?.avatar_url ? (
+                        <img src={post.author.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+                      ) : (
+                        post.author?.full_name?.split(" ").map((n: string) => n[0]).join("") || "👤"
+                      )}
                     </div>
                     <div>
                       <p className="font-bold text-slate-800">{post.author?.full_name || "Unknown User"}</p>
@@ -173,9 +212,49 @@ export function NewsFeed() {
                       </p>
                     </div>
                   </div>
-                  <button className="text-slate-400 hover:text-slate-600">
-                    <MoreVertical className="w-5 h-5" />
-                  </button>
+                  {/* Only show menu for the current user's own posts */}
+                  {post.author_id === user?.id && (
+                    <div className="relative">
+                      <button
+                        onClick={() => setOpenMenuPostId(openMenuPostId === post.id ? null : post.id)}
+                        className="text-slate-400 hover:text-slate-600 p-1 rounded-full hover:bg-slate-100 transition-colors"
+                      >
+                        <MoreVertical className="w-5 h-5" />
+                      </button>
+                      {openMenuPostId === post.id && (
+                        <>
+                          {/* Invisible overlay to close menu on outside click */}
+                          <div
+                            className="fixed inset-0 z-10"
+                            onClick={() => setOpenMenuPostId(null)}
+                          />
+                          <div className="absolute right-0 top-8 z-20 bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden w-36 animate-in fade-in zoom-in-95 duration-100">
+                            <button
+                              onClick={() => {
+                                setEditingPostId(post.id);
+                                setEditContent(post.content);
+                                setOpenMenuPostId(null);
+                              }}
+                              className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                            >
+                              <Pencil className="w-3.5 h-3.5 text-slate-400" /> Edit
+                            </button>
+                            <button
+                              onClick={() => {
+                                setOpenMenuPostId(null);
+                                if (confirm("Delete this post? This cannot be undone.")) {
+                                  handleDeletePost(post.id);
+                                }
+                              }}
+                              className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Delete
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -185,8 +264,12 @@ export function NewsFeed() {
                   {hasSharedData ? (
                     <>
                       <div className="px-5 pt-4 pb-2 flex gap-3 items-center">
-                        <div className="w-9 h-9 bg-primary-100 rounded-full flex items-center justify-center text-xs font-black text-primary-700 border border-primary-200 shrink-0">
-                          {sharedData.author?.full_name?.split(" ").map((n: string) => n[0]).join("") || "👤"}
+                        <div className="w-11 h-11 bg-primary-100 rounded-full flex items-center justify-center text-xs font-black text-primary-700 border border-primary-200 shrink-0 overflow-hidden">
+                          {sharedData.author?.avatar_url ? (
+                            <img src={sharedData.author.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+                          ) : (
+                            sharedData.author?.full_name?.split(" ").map((n: string) => n[0]).join("") || "👤"
+                          )}
                         </div>
                         <div>
                           <p className="text-sm font-bold text-slate-800">{sharedData.author?.full_name}</p>
@@ -206,8 +289,11 @@ export function NewsFeed() {
                           </button>
                         )}
                         {sharedData.image_url && (
-                          <div className="mt-3 rounded-xl overflow-hidden border border-slate-100">
-                            <img src={sharedData.image_url} alt="Shared post attachment" className="w-full h-auto object-cover max-h-64" />
+                          <div
+                            className="mt-3 rounded-xl overflow-hidden border border-slate-100 bg-slate-900/5 cursor-pointer hover:opacity-95 transition-opacity"
+                            onClick={() => setViewImagePost(sharedData)}
+                          >
+                            <img src={sharedData.image_url} alt="Shared post attachment" className="w-full h-auto object-contain max-h-64" />
                           </div>
                         )}
                       </div>
@@ -223,19 +309,58 @@ export function NewsFeed() {
               {/* Normal Post Content */}
               {!isSharedPost && (
                 <div className="px-6 pb-2 text-slate-700 text-sm leading-relaxed">
-                  <p className={expandedPosts.has(post.id) ? "" : "line-clamp-6"}>{post.content}</p>
-                  {!expandedPosts.has(post.id) && (post.content?.length || 0) > 300 && (
-                    <button
-                      onClick={() => setExpandedPosts(new Set([...Array.from(expandedPosts), post.id]))}
-                      className="text-primary-600 text-xs font-bold mt-1 hover:underline"
-                    >
-                      Read more
-                    </button>
-                  )}
-                  {post.image_url && (
-                    <div className="mt-3 rounded-xl overflow-hidden border border-slate-100">
-                      <img src={post.image_url} alt="Post attachment" className="w-full h-auto object-cover max-h-96" />
+                  {editingPostId === post.id ? (
+                    /* Inline edit mode */
+                    <div className="space-y-2">
+                      <textarea
+                        rows={4}
+                        value={editContent}
+                        onChange={(e) => setEditContent(e.target.value)}
+                        className="w-full bg-slate-50 border border-primary-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none text-slate-800"
+                        autoFocus
+                      />
+                      <div className="flex gap-2 justify-end">
+                        <button
+                          onClick={() => { setEditingPostId(null); setEditContent(""); }}
+                          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                        >
+                          <XIcon className="w-3 h-3" /> Cancel
+                        </button>
+                        <button
+                          onClick={async () => {
+                            if (!editContent.trim()) return;
+                            await handleEditPost(post.id, editContent.trim());
+                            setEditingPostId(null);
+                            setEditContent("");
+                          }}
+                          disabled={!editContent.trim()}
+                          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-primary-600 hover:bg-primary-700 rounded-lg transition-colors disabled:opacity-50"
+                        >
+                          <Check className="w-3 h-3" /> Save
+                        </button>
+                      </div>
                     </div>
+                  ) : (
+                    /* Normal read mode */
+                    <>
+                      <p className={expandedPosts.has(post.id) ? "" : "line-clamp-6"}>{post.content}</p>
+                      {!expandedPosts.has(post.id) && (post.content?.length || 0) > 300 && (
+                        <button
+                          onClick={() => setExpandedPosts(new Set([...Array.from(expandedPosts), post.id]))}
+                          className="text-primary-600 text-xs font-bold mt-1 hover:underline"
+                        >
+                          Read more
+                        </button>
+                      )}
+                      {post.image_url && (
+                        <div
+                          className="mt-3 rounded-xl overflow-hidden border border-slate-100 bg-slate-900/5 cursor-pointer hover:opacity-95 transition-opacity"
+                          onClick={() => setViewImagePost(post)}
+                        >
+                          <img src={post.image_url} alt="Post attachment" className="w-full h-auto object-contain max-h-96" />
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               )}
@@ -286,12 +411,16 @@ export function NewsFeed() {
               {expandedComments[post.id] && (
                 <div className="px-6 pb-5 pt-3 border-t border-slate-50 bg-slate-50/50 animate-in fade-in slide-in-from-top-2 duration-200">
                   <div className="space-y-4 mb-4">
-                    {expandedComments[post.id].map((comment: any) => (
+                    {expandedComments[post.id].map((comment: Comment) => (
                       <div key={comment.id} className="space-y-3">
                         {/* Parent Comment */}
                         <div className="flex gap-3">
-                          <div className="w-8 h-8 bg-slate-100 rounded-full flex items-center justify-center text-[10px] font-black text-primary-600 shrink-0 border border-slate-200">
-                            {comment.user?.full_name?.charAt(0)}
+                          <div className="w-10 h-10 bg-slate-100 rounded-full flex items-center justify-center text-xs font-black text-primary-600 shrink-0 border border-slate-200 overflow-hidden">
+                            {comment.user?.avatar_url ? (
+                              <img src={comment.user.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+                            ) : (
+                              comment.user?.full_name?.charAt(0) || "👤"
+                            )}
                           </div>
                           <div className="flex-1">
                             <div className="bg-white rounded-2xl px-4 py-2.5 shadow-sm border border-slate-100 inline-block min-w-[200px]">
@@ -313,10 +442,14 @@ export function NewsFeed() {
                         {/* Replies */}
                         {comment.replies && comment.replies.length > 0 && (
                           <div className="pl-11 space-y-3">
-                            {comment.replies.map((reply: any) => (
+                            {comment.replies.map((reply: Comment) => (
                               <div key={reply.id} className="flex gap-3">
-                                <div className="w-6 h-6 bg-slate-100 rounded-full flex items-center justify-center text-[8px] font-black text-primary-600 shrink-0 border border-slate-200">
-                                  {reply.user?.full_name?.charAt(0)}
+                                <div className="w-8 h-8 bg-slate-100 rounded-full flex items-center justify-center text-[10px] font-black text-primary-600 shrink-0 border border-slate-200 overflow-hidden">
+                                  {reply.user?.avatar_url ? (
+                                    <img src={reply.user.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+                                  ) : (
+                                    reply.user?.full_name?.charAt(0) || "👤"
+                                  )}
                                 </div>
                                 <div className="flex-1">
                                   <div className="bg-white rounded-2xl px-3 py-2 shadow-sm border border-slate-100 inline-block min-w-[150px]">
@@ -338,8 +471,12 @@ export function NewsFeed() {
                         {/* Reply Input */}
                         {replyingToCommentId === comment.id && (
                           <div className="pl-11 flex gap-3 mt-2 animate-in fade-in slide-in-from-top-1 duration-200">
-                            <div className="w-6 h-6 bg-primary-100 rounded-full flex items-center justify-center text-[8px] font-black text-primary-700 shrink-0 border border-primary-200">
-                              {profile?.full_name?.charAt(0)}
+                            <div className="w-8 h-8 bg-primary-100 rounded-full flex items-center justify-center text-[10px] font-black text-primary-700 shrink-0 border border-primary-200 overflow-hidden">
+                              {profile?.avatar_url ? (
+                                <img src={profile.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+                              ) : (
+                                profile?.full_name?.charAt(0) || "👤"
+                              )}
                             </div>
                             <div className="flex-1 relative">
                               <input
@@ -370,8 +507,12 @@ export function NewsFeed() {
                     )}
                   </div>
                   <div className="flex gap-3">
-                    <div className="w-8 h-8 bg-primary-100 rounded-full flex items-center justify-center text-[10px] font-black text-primary-700 shrink-0 border border-primary-200">
-                      {profile?.full_name?.charAt(0)}
+                    <div className="w-10 h-10 bg-primary-100 rounded-full flex items-center justify-center text-sm font-black text-primary-700 shrink-0 border border-primary-200 overflow-hidden">
+                      {profile?.avatar_url ? (
+                        <img src={profile.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+                      ) : (
+                        profile?.full_name?.charAt(0) || "👤"
+                      )}
                     </div>
                     <div className="flex-1 relative">
                       <input
@@ -396,6 +537,26 @@ export function NewsFeed() {
           );
         })}
       </div>
+
+      {/* Load More Posts */}
+      {(hasMorePosts || isLoadingMorePosts) && (
+        <div className="flex justify-center pt-2 pb-4">
+          <button
+            onClick={loadMorePosts}
+            disabled={isLoadingMorePosts}
+            className="bg-white border border-slate-200 hover:border-primary-400 hover:bg-primary-50 text-slate-700 hover:text-primary-700 px-6 py-2.5 rounded-xl text-sm font-bold transition-all shadow-sm disabled:opacity-60 disabled:cursor-not-allowed flex items-center gap-2"
+          >
+            {isLoadingMorePosts ? (
+              <>
+                <span className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary-600" />
+                Loading…
+              </>
+            ) : (
+              "Load More Posts"
+            )}
+          </button>
+        </div>
+      )}
     </>
   );
 }

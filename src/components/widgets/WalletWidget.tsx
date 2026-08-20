@@ -5,7 +5,7 @@ import { useDashboard } from "@/context/DashboardContext";
 import { Wallet, History, Send, ShoppingBag } from "lucide-react";
 
 export function WalletWidget() {
-  const { balance, transactions } = useDashboard();
+  const { balance, transactions, setIsSendCoinsModalOpen, setActiveTab } = useDashboard();
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
@@ -14,7 +14,10 @@ export function WalletWidget() {
           <Wallet className="w-4 h-4 text-primary-600" />
           Townhall Wallet
         </h3>
-        <History className="w-4 h-4 text-slate-400 cursor-pointer hover:text-slate-600" />
+        <History 
+          className="w-4 h-4 text-slate-400 cursor-pointer hover:text-slate-600" 
+          onClick={() => setActiveTab("wallet")}
+        />
       </div>
       <div className="p-6 text-center">
         <div className="bg-primary-50 w-20 h-20 rounded-full mx-auto flex items-center justify-center mb-4 border-4 border-white shadow-inner">
@@ -39,11 +42,17 @@ export function WalletWidget() {
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <button className="flex flex-col items-center justify-center p-3 bg-slate-50 hover:bg-slate-100 rounded-xl transition-all border border-slate-100 group">
+          <button 
+            onClick={() => setIsSendCoinsModalOpen(true)}
+            className="flex flex-col items-center justify-center p-3 bg-slate-50 hover:bg-slate-100 rounded-xl transition-all border border-slate-100 group"
+          >
             <Send className="w-4 h-4 text-primary-500 mb-1 group-hover:scale-110 transition-transform" />
             <span className="text-[10px] font-bold text-slate-500">SEND</span>
           </button>
-          <button className="flex flex-col items-center justify-center p-3 bg-slate-50 hover:bg-slate-100 rounded-xl transition-all border border-slate-100 group">
+          <button 
+            onClick={() => setActiveTab("wallet")}
+            className="flex flex-col items-center justify-center p-3 bg-slate-50 hover:bg-slate-100 rounded-xl transition-all border border-slate-100 group"
+          >
             <ShoppingBag className="w-4 h-4 text-indigo-500 mb-1 group-hover:scale-110 transition-transform" />
             <span className="text-[10px] font-bold text-slate-500">HISTORY</span>
           </button>

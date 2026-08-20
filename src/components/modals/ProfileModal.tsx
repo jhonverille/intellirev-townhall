@@ -36,8 +36,11 @@ export function ProfileModal() {
         </div>
 
         {/* Avatar */}
-        <div className="w-20 h-20 bg-white border-4 border-white rounded-full flex items-center justify-center text-3xl font-black text-primary-600 shadow-md -mt-10 relative z-10 shrink-0">
-          {selectedProfile.full_name?.charAt(0)}
+        <div className="w-20 h-20 bg-white border-4 border-white rounded-full overflow-hidden shadow-md -mt-10 relative z-10 shrink-0 flex items-center justify-center">
+          {selectedProfile.avatar_url
+            ? <img src={selectedProfile.avatar_url} alt={selectedProfile.full_name || ""} className="w-full h-full object-cover" />
+            : <span className="text-3xl font-black text-primary-600">{selectedProfile.full_name?.charAt(0)}</span>
+          }
         </div>
 
         {/* Info */}

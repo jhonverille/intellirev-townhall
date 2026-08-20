@@ -11,6 +11,7 @@ export interface Profile {
   skills?: string;
   interests?: string;
   bio?: string;
+  avatar_url?: string;
 }
 
 export interface Post {
@@ -31,12 +32,13 @@ export interface Post {
 export interface Comment {
   id: string;
   post_id: string;
-  author_id: string;
+  user_id: string;
   content: string;
   created_at: string;
   parent_id?: string;
   likes_count: number;
-  author?: Profile;
+  user?: Profile;
+  replies?: Comment[];
 }
 
 export interface Perk {
@@ -46,6 +48,7 @@ export interface Perk {
   price: number;
   content_type: string;
   thumbnail_url?: string;
+  content_url?: string;   // streaming / redirect URL; optional — may not exist for all perks
   created_at: string;
 }
 
@@ -81,8 +84,10 @@ export interface LedgerLog {
 
 export interface PlatformFeature {
   id: string;
-  feature_key: string;
-  is_enabled: boolean;
+  key: string;
+  is_active: boolean;
+  label: string;
+  category: string;
   description?: string;
 }
 
@@ -90,8 +95,10 @@ export interface Notification {
   id: string;
   user_id: string;
   actor_id?: string;
+  source_id?: string;
   type: string;
-  content: string;
+  content?: string;
+  message?: string;
   link?: string;
   is_read: boolean;
   created_at: string;

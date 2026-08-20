@@ -1,70 +1,72 @@
 # Townhall Manifest
 
 ## Project Goal
-Finalize the development of Townhall, a high-fidelity, enterprise-grade internal employee network platform. Execute refactoring, security, and production-optimization tasks identified during the evaluation phase, including breaking down the monolithic page architecture, optimizing database calls, and enforcing atomic transactions for the coin economy.
+Priority 2 batch 2 complete: stub nav items now visually disabled with "Coming Soon" badges, and `loadMorePosts` now applies correct server-side filters per active tab (saved_posts, my_articles, feed_popular).
 
-## Technical Stack
-- **Framework**: Next.js 14 (App Router)
-- **Styling**: Tailwind CSS (Enterprise Blue Theme)
-- **Database/Auth**: Supabase (Auth, DB, RLS)
-- **Icons**: Lucide React
+## Approach
+- **Posts feed**: Server-side cursor pagination using Supabase `.range()`. Initial load fetches `PAGE_SIZE = 10` posts. A "Load More" button at the bottom of `NewsFeed` fetches the next batch and appends to state. When there are no more posts, the button is hidden.
+- **Office Perks**: Server-side pagination using `.range()`. Initial load fetches `PERKS_PAGE_SIZE = 4` perks. An "Explore All" / "Load More" button fetches additional perks and appends.
 
-## Task List & Status
-- [x] **Project Foundation**: Set up Next.js architecture with functional routing and global styling.
-- [x] **Database Schema**: Implemented `profiles`, `posts`, `internal_content`, `purchases`, and `ledger` tables in Supabase.
-- [x] **Authentication**: Integrated Supabase Auth with custom metadata handling for employee roles.
-- [x] **Newsfeed**: Enabled real-time post creation and display with author profile integration.
-- [x] **Office Perks**: Implemented a "Netflix-style" internal marketplace for HR-provided content.
-- [x] **Wallet & Economy**: Built a dual-ledger logic for earning and spending coins.
-- [x] **Verification**: Resolved the critical 500 registration error and verified purchase flows.
-- [x] **Real-time Notifications**: Implemented a comprehensive alert system for network events, post likes, and company-wide Perk announcements.
-- [x] **Social Interactions**: Added a global 'Like' system for News Feed posts with real-time feedback.
-- [x] **Network Features**: Implemented an employee profile viewing modal with "Connect" action.
-- [x] **Global Search**: Built a real-time, categorized search engine for colleagues, posts, and marketplace items.
-- [x] **User Profile Management**: Built a dedicated profile editing section supporting deep attributes (skills, interests, location) and a full-page connections viewer.
-- [x] **Departments System**: Implemented a full department management system with join requests, hierarchical approvals (Head/Member), and an Admin Panel tab for creating, editing, and transferring users across departments.
-- [x] **Navigation Customization**: Rebuilt the sidebar UI mapping identical to the reference, pulling feature flags from `platform_features`. Added an admin interface to dynamically toggle UI elements on and off.
-- [x] **News Feed Interactions**: Implemented functional **Comment**, **Share**, and **Save** (bookmarking) buttons. Added real-time comment expansion, share counters, and a "Saved Posts" filter for easy retrieval of bookmarked content.
-- [x] **Advanced Sharing System**: Enhanced the share feature with an in-app modal, idempotent share counting (no double-counting), and a polished nested post UI that visually distinguishes shared content from original posts.
-- [x] **Project Review & Evaluation**: Conduct a thorough audit of the project directory, identify potential bugs, architecture flaws, performance issues, security gaps, and prepare a comprehensive production-readiness guide.
-- [x] **Phase 1: Security & Stability**: Add atomic RPC purchase functionality and optimize middleware.
-- [x] **Phase 1.5: Social Feed Review**: Conduct a comprehensive functional review of the social feed, including likes, comments, shares, image upload, and save post utilities, and documented identified issues.
-- [ ] **Phase 2: Refactoring**: Break down `src/app/page.tsx` into modular components and add strict typing.
-- [ ] **Phase 3: UX Polish**: Implement Supabase Realtime subscriptions and loading states.
+## Task List
 
-## Evaluation & Optimization Specifics
-- **Goal**: Refactor the codebase, secure transactions, and optimize data fetching.
-- **Dependencies**: Supabase Database access, Next.js build system.
-- **Fallback Plan**: If SQL execution fails via MCP, provide the SQL script as an artifact. If component refactoring breaks compilation, revert changes and refactor in smaller increments.
-- **Error-Handling Rules**: Test builds iteratively. Do not proceed to Phase 3 if Phase 2 fails.
-- **Validation Criteria**:
-  - `purchase_perk` RPC is present in Supabase.
-  - Middleware no longer queries `profiles` directly.
-  - `src/app/page.tsx` is broken down and components compile.
+- [x] T1 — Write manifest (this file)
+- [x] T2 — Extend `DashboardContext` with pagination state and handlers for posts
+- [x] T3 — Refactor posts fetch in `page.tsx` to use range(0, PAGE_SIZE-1)
+- [x] T4 — Add `loadMorePosts` handler in `page.tsx`
+- [x] T5 — Update `NewsFeed.tsx` to render "Load More" button
+- [x] T6 — Extend `DashboardContext` with pagination state and handler for perks
+- [x] T7 — Refactor perks fetch in `page.tsx` to use range(0, PERKS_PAGE_SIZE-1)
+- [x] T8 — Add `loadMorePerks` handler in `page.tsx`
+- [x] T9 — Update `OfficePerksWidget.tsx` to render "Load More" button
+- [x] T10 — Run `npm run build` to validate TypeScript and compilation
 
-## Error Recovery Log
-- **Issue**: 500 Internal Server Error during signup.
-- **Classification**: Database Trigger Constraint Violation.
-- **Recovery**: Refined the `handle_new_user` function to handle case-sensitive enum casting for roles and added defensive NULL checks.
-- **Result**: Successfully confirmed a test user and verified profile creation.
-- **Issue**: News Feed: `null value in column "content" violates not-null constraint` during sharing.
-- **Classification**: Database Schema Constraint / Missing Fallback.
-- **Recovery**: Ran migration to make `content` column nullable and added empty string fallback in the frontend `insert` call.
-- **Result**: [x] **Resolved**: Sharing logic is now robust.
+## Dependencies
+- T2 must complete before T3, T4, T5
+- T6 must complete before T7, T8, T9
+- T3+T4 can run in parallel with T7+T8 (different state slices)
+- T5 depends on T3+T4; T9 depends on T7+T8
+- T10 depends on all previous tasks
 
-## Final Validation Criteria
-- [x] Authentication page redirects to Dashboard upon success.
-- [x] Balance widget reflects accurate coin count from the database.
-- [x] Perks section allows unlocking content with balance deduction.
-- [x] Newsfeed posts are persisted and loaded on refresh.
-- [x] Global search provides real-time, categorized results across multiple tables.
-- [x] Notification dropdown correctly displays and clears unread alerts in real-time.
-- [x] My Profile section successfully saves and reads user attributes to the database.
-- [x] Departments view shows configurable department cards; users can join/leave and heads can approve/remove.
-- [x] Admin panel can create departments, assign heads, and transfer users.
-- [x] Comprehensive Project Review & Evaluation report is generated and delivered.
-- [ ] Production optimization tasks completed successfully.
+## Parallel Safety
+- T3 and T7 touch the same file (`page.tsx`) — execute sequentially
+- T2 and T6 touch the same file (`DashboardContext.tsx`) — execute together (one edit)
+- T4 and T8 touch `page.tsx` — execute sequentially
+- T5 touches `NewsFeed.tsx` only
+- T9 touches `OfficePerksWidget.tsx` only
 
----
-**Project Status**: Implementing Production Optimizations
-**Test User**: `test.townhall@gmail.com` / `password123`
+## Fallback Plan
+- If Supabase `.range()` pagination encounters RLS issues: use `.limit()` + offset parameter instead
+- If TypeScript errors from context type extension: cast via `as any` temporarily and note for cleanup
+- If build fails: revert individual file changes and identify the error
+
+## Error-Handling Rules
+- **Environment blockers** (missing env vars, no DB): stop and report
+- **Logic errors** (TypeScript type mismatch): fix inline before moving to next task
+- **Scope blockers** (feature requires DB schema change): document in Error Log, skip task, ask for human input
+
+## Validation Criteria
+- T2/T6: `DashboardContext.tsx` exports new fields `postsPage`, `hasMorePosts`, `isLoadingMorePosts`, `loadMorePosts`, `perksPage`, `hasMorePerks`, `isLoadingMorePerks`, `loadMorePerks`
+- T3: `page.tsx` posts fetch uses `.range(0, PAGE_SIZE - 1)` — verified by reading the file
+- T4: `loadMorePosts` handler exists in `page.tsx` and appends posts using spread
+- T5: "Load More" button visible in `NewsFeed.tsx`, gated on `hasMorePosts`
+- T7: `page.tsx` perks fetch uses `.range(0, PERKS_PAGE_SIZE - 1)`
+- T8: `loadMorePerks` handler exists in `page.tsx`
+- T9: "Load More" link in `OfficePerksWidget.tsx` works
+- T10: `npm run build` exits with code 0
+
+## Error Log
+(none)
+
+## Execution Log
+- T1 — manifest.md written. Goal and task plan established.
+- T2+T6 — `DashboardContext.tsx` extended: added `postsPage`, `hasMorePosts`, `isLoadingMorePosts`, `loadMorePosts`, `perksPage`, `hasMorePerks`, `isLoadingMorePerks`, `loadMorePerks` to `DashboardContextValue` interface.
+- T3 — Posts fetch in `fetchData` now uses `.range(0, PAGE_SIZE - 1)` (PAGE_SIZE = 10). Sets initial `postsPage = 0` and `hasMorePosts` based on result count.
+- T4 — `loadMorePosts` handler added to `page.tsx`: fetches next range, appends to `posts` state, advances `postsPage`, updates `hasMorePosts`.
+- T7 — Perks fetch now uses `.range(0, PERKS_PAGE_SIZE - 1)` (PERKS_PAGE_SIZE = 4). Sets `perksPage = 0` and `hasMorePerks`.
+- T8 — `loadMorePerks` handler added to `page.tsx`: fetches next range, appends to `perks` state.
+- T5 — `NewsFeed.tsx` updated: destructures `hasMorePosts`, `isLoadingMorePosts`, `loadMorePosts`; renders "Load More Posts" button below post list gated on `hasMorePosts`.
+- T9 — `OfficePerksWidget.tsx` updated: destructures pagination fields; "Explore All" replaced with functional load-more button; "Load More Perks" button added at bottom of list.
+- T10 — `npm run build` exited 0. All TypeScript valid. Bundle: `/` 170 kB, `/admin` 157 kB, `/login` 152 kB.
+- T11 (NavItem stubs) — `NavItem.tsx` updated: stubs auto-detect as `isStub = !onClick && !expandable`. Render `opacity-40 cursor-not-allowed` with "Soon" badge and "Coming Soon" tooltip. Covers Memories, Pages, Events, Watch, Blogs, Marketplace, Funding, Jobs, Movies.
+- T12 (loadMorePosts filter) — `loadMorePosts` in `page.tsx` now branches on `activeTab`: `saved_posts` uses `.in("id", savedArr)`, `my_articles` uses `.eq("author_id", user.id)`, `feed_popular` uses `.order("likes_count", desc)`, all others keep chronological order.
+- T13 — `npm run build` exited 0. Bundle: `/` 175 kB, `/admin` 157 kB, `/login` 152 kB.

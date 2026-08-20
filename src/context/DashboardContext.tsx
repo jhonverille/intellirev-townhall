@@ -1,13 +1,14 @@
 "use client";
 
 import React, { createContext, useContext } from "react";
-import { Profile, Post, Perk, Department, DepartmentMember, LedgerLog, Notification } from "@/types";
+import { Profile, Post, Perk, Department, DepartmentMember, LedgerLog, Notification, Comment } from "@/types";
+import type { User } from "@supabase/supabase-js";
 
-export type ActiveTab = 'feed' | 'profile' | 'departments' | 'saved_posts' | 'my_articles' | 'feed_recent' | 'feed_popular' | 'feed_discover';
+export type ActiveTab = 'feed' | 'profile' | 'departments' | 'saved_posts' | 'my_articles' | 'feed_recent' | 'feed_popular' | 'feed_discover' | 'wallet';
 
 export interface DashboardContextValue {
   // Auth
-  user: any;
+  user: User | null;
   profile: Profile | null;
   balance: number;
   setBalance: (b: number) => void;
@@ -34,13 +35,15 @@ export interface DashboardContextValue {
   setExpandedPosts: (s: Set<string>) => void;
 
   // Post interactions
-  expandedComments: Record<string, any[]>;
-  setExpandedComments: React.Dispatch<React.SetStateAction<Record<string, any[]>>>;
+  expandedComments: Record<string, Comment[]>;
+  setExpandedComments: React.Dispatch<React.SetStateAction<Record<string, Comment[]>>>;
   commentInputs: Record<string, string>;
   setCommentInputs: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   isCommentLoading: Record<string, boolean>;
   shareModalPost: Post | null;
   setShareModalPost: (p: Post | null) => void;
+  viewImagePost: Post | null;
+  setViewImagePost: (p: Post | null) => void;
   isSharingPost: boolean;
   setIsSharingPost: (v: boolean) => void;
   replyingToCommentId: string | null;
@@ -54,6 +57,8 @@ export interface DashboardContextValue {
   toggleComments: (postId: string) => Promise<void>;
   handlePostComment: (postId: string, parentCommentId?: string) => Promise<void>;
   handleCommentLike: (commentId: string, postId: string) => Promise<void>;
+  handleEditPost: (postId: string, newContent: string) => Promise<void>;
+  handleDeletePost: (postId: string) => Promise<void>;
 
   // Profile
   isEditingProfile: boolean;
@@ -69,6 +74,7 @@ export interface DashboardContextValue {
   };
   setProfileForm: React.Dispatch<React.SetStateAction<any>>;
   handleUpdateProfile: () => Promise<void>;
+  handleAvatarUpload: (file: File) => Promise<void>;
   myConnections: any[];
   setMyConnections: (v: any[]) => void;
 
@@ -81,15 +87,25 @@ export interface DashboardContextValue {
   setSelectedProfile: (p: Profile | null) => void;
   handleConnect: (id: string) => Promise<void>;
   handleAccept: (connId: string) => Promise<void>;
+  handleDecline: (connId: string) => Promise<void>;
 
   // Marketplace / Perks
   perks: Perk[];
   purchases: string[];
   setPurchases: (v: string[]) => void;
   exchangeItems: any[];
+  setExchangeItems: (v: any[]) => void;
   isPurchasing: string | null;
   handlePurchase: (perk: Perk) => Promise<void>;
   transactions: LedgerLog[];
+  allTransactions: LedgerLog[];
+  allUsers: Profile[];
+  isSendCoinsModalOpen: boolean;
+  setIsSendCoinsModalOpen: (v: boolean) => void;
+  handleSendCoins: (recipientId: string, amount: number, note: string) => Promise<void>;
+  isListExchangeItemModalOpen: boolean;
+  setIsListExchangeItemModalOpen: (v: boolean) => void;
+  handleCreateExchangeItem: (name: string, description: string, price: number, imageUrl?: string) => Promise<void>;
 
   // Departments
   departments: Department[];
@@ -124,6 +140,18 @@ export interface DashboardContextValue {
   setIsSearchOpen: (v: boolean) => void;
   searchResults: { profiles: any[]; posts: any[]; perks: any[]; marketplace: any[] };
   isSearching: boolean;
+
+  // Pagination — Posts
+  postsPage: number;
+  hasMorePosts: boolean;
+  isLoadingMorePosts: boolean;
+  loadMorePosts: () => Promise<void>;
+
+  // Pagination — Perks
+  perksPage: number;
+  hasMorePerks: boolean;
+  isLoadingMorePerks: boolean;
+  loadMorePerks: () => Promise<void>;
 
   // Misc
   handleLogout: () => Promise<void>;

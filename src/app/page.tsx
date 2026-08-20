@@ -16,26 +16,34 @@ import {
   MoreVertical, Briefcase as BriefcaseIcon
 } from "lucide-react";
 
-import { DashboardContext, ActiveTab } from "@/context/DashboardContext";
+import { DashboardContext, ActiveTab, DashboardContextValue } from "@/context/DashboardContext";
 import { NavItem } from "@/components/NavItem";
 import { NewsFeed } from "@/components/sections/NewsFeed";
 import { ProfileSection } from "@/components/sections/ProfileSection";
+import { WalletSection } from "@/components/sections/WalletSection";
 import { DepartmentsSection } from "@/components/sections/DepartmentsSection";
 import { WalletWidget } from "@/components/widgets/WalletWidget";
 import { OfficePerksWidget } from "@/components/widgets/OfficePerksWidget";
 import { NetworkWidget } from "@/components/widgets/NetworkWidget";
 import { ShareModal } from "@/components/modals/ShareModal";
 import { ProfileModal } from "@/components/modals/ProfileModal";
-import { Profile, Post, Perk, Department, DepartmentMember, LedgerLog, Notification } from "@/types";
+import { SendCoinsModal } from "@/components/modals/SendCoinsModal";
+import { ListExchangeItemModal } from "@/components/modals/ListExchangeItemModal";
+import { PostImageModal } from "@/components/modals/PostImageModal";
+import { Profile, Post, Perk, Department, DepartmentMember, LedgerLog, Notification, Comment } from "@/types";
+import type { User as SupabaseUser } from "@supabase/supabase-js";
 
 const TOP_EARNERS = [
   { name: "Sarah J.", avatar: "👩‍💼", points: 2450 },
   { name: "Michael L.", avatar: "👨‍💻", points: 1980 },
 ];
 
+const PAGE_SIZE = 10;
+const PERKS_PAGE_SIZE = 4;
+
 export default function Dashboard() {
   const router = useRouter();
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<SupabaseUser | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [balance, setBalance] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -91,14 +99,29 @@ export default function Dashboard() {
   const [savedPostIds, setSavedPostIds] = useState<Set<string>>(new Set());
   const [likedPostIds, setLikedPostIds] = useState<Set<string>>(new Set());
   const [sharedPostIds, setSharedPostIds] = useState<Set<string>>(new Set());
-  const [expandedComments, setExpandedComments] = useState<Record<string, any[]>>({});
+  const [expandedComments, setExpandedComments] = useState<Record<string, Comment[]>>({});
   const [commentInputs, setCommentInputs] = useState<Record<string, string>>({});
   const [isCommentLoading, setIsCommentLoading] = useState<Record<string, boolean>>({});
   const [shareModalPost, setShareModalPost] = useState<Post | null>(null);
+  const [viewImagePost, setViewImagePost] = useState<Post | null>(null);
   const [expandedPosts, setExpandedPosts] = useState<Set<string>>(new Set());
   const [isSharingPost, setIsSharingPost] = useState(false);
   const [likedCommentIds, setLikedCommentIds] = useState<Set<string>>(new Set());
   const [replyingToCommentId, setReplyingToCommentId] = useState<string | null>(null);
+
+  // Pagination states
+  const [postsPage, setPostsPage] = useState(0);
+  const [hasMorePosts, setHasMorePosts] = useState(true);
+  const [isLoadingMorePosts, setIsLoadingMorePosts] = useState(false);
+  const [perksPage, setPerksPage] = useState(0);
+  const [hasMorePerks, setHasMorePerks] = useState(true);
+  const [isLoadingMorePerks, setIsLoadingMorePerks] = useState(false);
+
+  // Priority 1 States
+  const [isSendCoinsModalOpen, setIsSendCoinsModalOpen] = useState(false);
+  const [isListExchangeItemModalOpen, setIsListExchangeItemModalOpen] = useState(false);
+  const [allTransactions, setAllTransactions] = useState<LedgerLog[]>([]);
+  const [allUsers, setAllUsers] = useState<Profile[]>([]);
 
   useEffect(() => {
     const getSession = async () => {
@@ -153,11 +176,19 @@ export default function Dashboard() {
         setMyPendingDeptRequest(memberData.find((m: any) => m.status === "pending") || null);
       }
 
-      const { data: postsData } = await supabase.from("posts").select(`*, author:profiles(*), shared_post:shared_post_id(*, author:profiles(*))`).order("created_at", { ascending: false });
-      if (postsData) setPosts(postsData as Post[]);
+      const { data: postsData } = await supabase.from("posts").select(`*, author:profiles(*), shared_post:shared_post_id(*, author:profiles(*))`).order("created_at", { ascending: false }).range(0, PAGE_SIZE - 1);
+      if (postsData) {
+        setPosts(postsData as Post[]);
+        setPostsPage(0);
+        setHasMorePosts(postsData.length === PAGE_SIZE);
+      }
 
-      const { data: perksData } = await supabase.from("internal_content").select("*").order("created_at", { ascending: false });
-      if (perksData) setPerks(perksData as Perk[]);
+      const { data: perksData } = await supabase.from("internal_content").select("*").order("created_at", { ascending: false }).range(0, PERKS_PAGE_SIZE - 1);
+      if (perksData) {
+        setPerks(perksData as Perk[]);
+        setPerksPage(0);
+        setHasMorePerks(perksData.length === PERKS_PAGE_SIZE);
+      }
 
       const { data: itemsData } = await supabase.from("marketplace_items").select(`*, seller:profiles(*)`).eq("status", "available");
       if (itemsData) setExchangeItems(itemsData);
@@ -167,6 +198,12 @@ export default function Dashboard() {
 
       const { data: ledgerData } = await supabase.from("ledger").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(5);
       if (ledgerData) setTransactions(ledgerData as LedgerLog[]);
+
+      const { data: fullLedgerData } = await supabase.from("ledger").select("*").eq("user_id", uid).order("created_at", { ascending: false });
+      if (fullLedgerData) setAllTransactions(fullLedgerData as LedgerLog[]);
+
+      const { data: usersData } = await supabase.from("profiles").select("id, full_name, email, job_title").neq("id", uid).eq("is_active", true).order("full_name");
+      if (usersData) setAllUsers(usersData as Profile[]);
 
       const { data: networkData } = await supabase.from("connections").select(`*, requester:profiles!connections_requester_id_fkey(*), recipient:profiles!connections_recipient_id_fkey(*)`).or(`requester_id.eq.${uid},recipient_id.eq.${uid}`);
       if (networkData) {
@@ -231,10 +268,95 @@ export default function Dashboard() {
     }
   };
 
+  const loadMorePosts = async () => {
+    if (isLoadingMorePosts || !hasMorePosts) return;
+    setIsLoadingMorePosts(true);
+    const nextPage = postsPage + 1;
+    const from = nextPage * PAGE_SIZE;
+    const to = from + PAGE_SIZE - 1;
+
+    let data: Post[] | null = null;
+
+    if (activeTab === "saved_posts") {
+      // Only load more from the saved set — fetch IDs then paginate within them
+      const savedArr = Array.from(savedPostIds);
+      if (savedArr.length === 0) {
+        setHasMorePosts(false);
+        setIsLoadingMorePosts(false);
+        return;
+      }
+      const { data: saved } = await supabase
+        .from("posts")
+        .select(`*, author:profiles(*), shared_post:shared_post_id(*, author:profiles(*))`)
+        .in("id", savedArr)
+        .order("created_at", { ascending: false })
+        .range(from, to);
+      data = saved as Post[] | null;
+    } else if (activeTab === "my_articles") {
+      const { data: mine } = await supabase
+        .from("posts")
+        .select(`*, author:profiles(*), shared_post:shared_post_id(*, author:profiles(*))`)
+        .eq("author_id", user!.id)
+        .order("created_at", { ascending: false })
+        .range(from, to);
+      data = mine as Post[] | null;
+    } else if (activeTab === "feed_popular") {
+      const { data: popular } = await supabase
+        .from("posts")
+        .select(`*, author:profiles(*), shared_post:shared_post_id(*, author:profiles(*))`)
+        .order("likes_count", { ascending: false })
+        .range(from, to);
+      data = popular as Post[] | null;
+    } else {
+      // feed | feed_recent | feed_discover — all use chronological order
+      const { data: latest } = await supabase
+        .from("posts")
+        .select(`*, author:profiles(*), shared_post:shared_post_id(*, author:profiles(*))`)
+        .order("created_at", { ascending: false })
+        .range(from, to);
+      data = latest as Post[] | null;
+    }
+
+    if (data) {
+      setPosts((prev) => [...prev, ...(data as Post[])]);
+      setPostsPage(nextPage);
+      setHasMorePosts(data.length === PAGE_SIZE);
+    }
+    setIsLoadingMorePosts(false);
+  };
+
+
+  const loadMorePerks = async () => {
+    if (isLoadingMorePerks || !hasMorePerks) return;
+    setIsLoadingMorePerks(true);
+    const nextPage = perksPage + 1;
+    const from = nextPage * PERKS_PAGE_SIZE;
+    const to = from + PERKS_PAGE_SIZE - 1;
+    const { data } = await supabase.from("internal_content").select("*").order("created_at", { ascending: false }).range(from, to);
+    if (data) {
+      setPerks((prev) => [...prev, ...(data as Perk[])]);
+      setPerksPage(nextPage);
+      setHasMorePerks(data.length === PERKS_PAGE_SIZE);
+    }
+    setIsLoadingMorePerks(false);
+  };
+
   const handleUpdateProfile = async () => {
-    const { error } = await supabase.from("profiles").update({ ...profileForm }).eq("id", user.id);
+    const { error } = await supabase.from("profiles").update({ ...profileForm }).eq("id", user!.id);
     if (error) { alert("Failed to update profile: " + error.message); }
-    else { alert("Profile updated successfully!"); setIsEditingProfile(false); fetchProfile(user.id); }
+    else { alert("Profile updated successfully!"); setIsEditingProfile(false); fetchProfile(user!.id); }
+  };
+
+  const handleAvatarUpload = async (file: File) => {
+    const fileExt = file.name.split(".").pop();
+    const filePath = `${user!.id}/avatar.${fileExt}`;
+    const { error: uploadError } = await supabase.storage.from("avatars").upload(filePath, file, { upsert: true });
+    if (uploadError) { alert("Avatar upload failed: " + uploadError.message); return; }
+    const { data: publicUrlData } = supabase.storage.from("avatars").getPublicUrl(filePath);
+    const avatarUrl = publicUrlData.publicUrl;
+    const { error: updateError } = await supabase.from("profiles").update({ avatar_url: avatarUrl }).eq("id", user!.id);
+    if (updateError) { alert("Failed to save avatar: " + updateError.message); return; }
+    fetchProfile(user!.id);
   };
 
   const handleCreatePost = async () => {
@@ -243,15 +365,15 @@ export default function Dashboard() {
     let imageUrl = null;
     if (newPostImage) {
       const fileExt = newPostImage.name.split('.').pop();
-      const fileName = `${Math.random()}.${fileExt}`;
-      const filePath = `${user.id}/${fileName}`;
+      const fileName = `${crypto.randomUUID()}.${fileExt}`;
+      const filePath = `${user!.id}/${fileName}`;
       const { error: uploadError } = await supabase.storage.from("post_images").upload(filePath, newPostImage);
       if (!uploadError) {
         const { data: publicUrlData } = supabase.storage.from("post_images").getPublicUrl(filePath);
         imageUrl = publicUrlData.publicUrl;
       }
     }
-    const { data } = await supabase.from("posts").insert({ author_id: user.id, content: newPostContent, image_url: imageUrl }).select(`*, author:profiles(*)`).single();
+    const { data } = await supabase.from("posts").insert({ author_id: user!.id, content: newPostContent, image_url: imageUrl }).select(`*, author:profiles(*)`).single();
     if (data) { setPosts([data as Post, ...posts]); setNewPostContent(""); setNewPostImage(null); }
     setIsPosting(false);
   };
@@ -261,7 +383,7 @@ export default function Dashboard() {
     if (purchases.includes(perk.id)) { alert("You already own this perk!"); return; }
     setIsPurchasing(perk.id);
     try {
-      const { error } = await supabase.rpc("purchase_perk", { user_id: user.id, perk_id: perk.id, perk_price: perk.price });
+      const { error } = await supabase.rpc("purchase_perk", { user_id: user!.id, perk_id: perk.id, perk_price: perk.price });
       if (error) throw error;
       setBalance(balance - perk.price);
       setPurchases([...purchases, perk.id]);
@@ -272,7 +394,7 @@ export default function Dashboard() {
   const handleLogout = async () => { await supabase.auth.signOut(); router.push("/login"); };
 
   const handleConnect = async (colleagueId: string) => {
-    const { data, error } = await supabase.from("connections").insert({ requester_id: user.id, recipient_id: colleagueId }).select().single();
+    const { data, error } = await supabase.from("connections").insert({ requester_id: user!.id, recipient_id: colleagueId }).select().single();
     if (error) { alert(`Failed to send connection request: ${error.message}`); return; }
     if (data) { setColleagues(colleagues.filter((c) => c.id !== colleagueId)); alert("Connection request sent!"); }
   };
@@ -282,15 +404,88 @@ export default function Dashboard() {
     if (data && !error) { setPendingRequests(pendingRequests.filter((p) => p.id !== connId)); setMyConnections([...myConnections, data]); }
   };
 
+  const handleDecline = async (connId: string) => {
+    const { error } = await supabase.from("connections").delete().eq("id", connId);
+    if (!error) {
+      setPendingRequests(pendingRequests.filter((p) => p.id !== connId));
+    } else {
+      alert(`Failed to decline request: ${error.message}`);
+    }
+  };
+
+  const handleSendCoins = async (recipientId: string, amount: number, note: string) => {
+    try {
+      const { error } = await supabase.rpc("transfer_coins", {
+        sender_id: user!.id,
+        recipient_id: recipientId,
+        amount,
+        note
+      });
+      if (error) throw error;
+
+      setBalance((prev) => prev - amount);
+
+      const { data: ledgerData } = await supabase.from("ledger").select("*").eq("user_id", user!.id).order("created_at", { ascending: false }).limit(5);
+      if (ledgerData) setTransactions(ledgerData as LedgerLog[]);
+
+      const { data: fullLedgerData } = await supabase.from("ledger").select("*").eq("user_id", user!.id).order("created_at", { ascending: false });
+      if (fullLedgerData) setAllTransactions(fullLedgerData as LedgerLog[]);
+
+      alert("Coins sent successfully!");
+      setIsSendCoinsModalOpen(false);
+    } catch (err: any) {
+      alert(`Transfer failed: ${err.message}`);
+    }
+  };
+
+  const handleCreateExchangeItem = async (name: string, description: string, price: number, imageUrl?: string) => {
+    const { data, error } = await supabase.from("marketplace_items").insert({
+      seller_id: user!.id,
+      name,
+      description,
+      price,
+      image_url: imageUrl || null,
+      status: 'available'
+    }).select(`*, seller:profiles(*)`).single();
+
+    if (error) {
+      alert(`Failed to list item: ${error.message}`);
+      return;
+    }
+    if (data) {
+      setExchangeItems([data, ...exchangeItems]);
+      alert("Item listed successfully!");
+      setIsListExchangeItemModalOpen(false);
+    }
+  };
+
+  const handleEditPost = async (postId: string, newContent: string) => {
+    const { error } = await supabase.from("posts").update({ content: newContent }).eq("id", postId);
+    if (error) {
+      alert(`Failed to update post: ${error.message}`);
+      return;
+    }
+    setPosts((prev) => prev.map((p) => p.id === postId ? { ...p, content: newContent } : p));
+  };
+
+  const handleDeletePost = async (postId: string) => {
+    const { error } = await supabase.from("posts").delete().eq("id", postId);
+    if (error) {
+      alert(`Failed to delete post: ${error.message}`);
+      return;
+    }
+    setPosts((prev) => prev.filter((p) => p.id !== postId));
+  };
+
   const handleLike = async (postId: string) => {
     if (likedPostIds.has(postId)) {
-      const { error } = await supabase.from("post_likes").delete().eq("post_id", postId).eq("user_id", user.id);
+      const { error } = await supabase.from("post_likes").delete().eq("post_id", postId).eq("user_id", user!.id);
       if (!error) {
         const s = new Set(likedPostIds); s.delete(postId); setLikedPostIds(s);
         setPosts(posts.map((p) => p.id === postId ? { ...p, likes_count: Math.max(0, p.likes_count - 1) } : p));
       }
     } else {
-      const { error } = await supabase.from("post_likes").insert({ user_id: user.id, post_id: postId });
+      const { error } = await supabase.from("post_likes").insert({ user_id: user!.id, post_id: postId });
       if (!error) {
         setLikedPostIds(new Set([...Array.from(likedPostIds), postId]));
         setPosts(posts.map((p) => p.id === postId ? { ...p, likes_count: p.likes_count + 1 } : p));
@@ -300,10 +495,10 @@ export default function Dashboard() {
 
   const handleToggleSave = async (postId: string) => {
     if (savedPostIds.has(postId)) {
-      const { error } = await supabase.from("post_saves").delete().eq("post_id", postId).eq("user_id", user.id);
+      const { error } = await supabase.from("post_saves").delete().eq("post_id", postId).eq("user_id", user!.id);
       if (!error) { const s = new Set(savedPostIds); s.delete(postId); setSavedPostIds(s); }
     } else {
-      const { error } = await supabase.from("post_saves").insert({ user_id: user.id, post_id: postId });
+      const { error } = await supabase.from("post_saves").insert({ user_id: user!.id, post_id: postId });
       if (!error) setSavedPostIds(new Set([...Array.from(savedPostIds), postId]));
     }
   };
@@ -314,11 +509,9 @@ export default function Dashboard() {
       setShareModalPost(null); return;
     }
     try {
-      await supabase.from("post_shares").insert({ user_id: user.id, post_id: postId });
-      const { data: currentPost } = await supabase.from("posts").select("shares_count").eq("id", postId).single();
-      if (currentPost) {
-        const newCount = (currentPost.shares_count || 0) + 1;
-        await supabase.from("posts").update({ shares_count: newCount }).eq("id", postId);
+      await supabase.from("post_shares").insert({ user_id: user!.id, post_id: postId });
+      const { data: newCount } = await supabase.rpc("increment_shares_count", { post_id: postId });
+      if (typeof newCount === "number") {
         setPosts((prev) => prev.map((p) => p.id === postId ? { ...p, shares_count: newCount } : p));
         setSharedPostIds((prev) => new Set([...Array.from(prev), postId]));
       }
@@ -333,10 +526,11 @@ export default function Dashboard() {
     
     // Group comments into parent and replies
     if (data) {
-      const topLevel = data.filter((c: any) => !c.parent_id);
-      const replies = data.filter((c: any) => c.parent_id);
-      topLevel.forEach((c: any) => {
-        c.replies = replies.filter((r: any) => r.parent_id === c.id);
+      const comments = data as Comment[];
+      const topLevel = comments.filter((c) => !c.parent_id);
+      const replies = comments.filter((c) => c.parent_id);
+      topLevel.forEach((c) => {
+        c.replies = replies.filter((r) => r.parent_id === c.id);
       });
       setExpandedComments((prev) => ({ ...prev, [postId]: topLevel }));
     } else {
@@ -350,14 +544,14 @@ export default function Dashboard() {
     const inputKey = parentCommentId || postId;
     const content = commentInputs[inputKey];
     if (!content?.trim()) return;
-    const { data, error } = await supabase.from("post_comments").insert({ post_id: postId, user_id: user.id, content, parent_id: parentCommentId || null }).select(`*, user:profiles(*)`).single();
+    const { data, error } = await supabase.from("post_comments").insert({ post_id: postId, user_id: user!.id, content, parent_id: parentCommentId || null }).select(`*, user:profiles(*)`).single();
     if (data && !error) {
       if (parentCommentId) {
         setExpandedComments((prev) => {
           const postComments = prev[postId] || [];
-          const updated = postComments.map((c: any) => {
+          const updated = postComments.map((c) => {
             if (c.id === parentCommentId) {
-              return { ...c, replies: [...(c.replies || []), data] };
+              return { ...c, replies: [...(c.replies || []), data as Comment] };
             }
             return c;
           });
@@ -365,7 +559,7 @@ export default function Dashboard() {
         });
         setReplyingToCommentId(null);
       } else {
-        setExpandedComments((prev) => ({ ...prev, [postId]: [...(prev[postId] || []), data] }));
+        setExpandedComments((prev) => ({ ...prev, [postId]: [...(prev[postId] || []), data as Comment] }));
       }
       setCommentInputs((prev) => ({ ...prev, [inputKey]: "" }));
       setPosts(posts.map((p) => p.id === postId ? { ...p, comments_count: (p.comments_count || 0) + 1 } : p));
@@ -376,13 +570,13 @@ export default function Dashboard() {
 
   const handleCommentLike = async (commentId: string, postId: string) => {
     if (likedCommentIds.has(commentId)) {
-      const { error } = await supabase.from("comment_likes").delete().eq("comment_id", commentId).eq("user_id", user.id);
+      const { error } = await supabase.from("comment_likes").delete().eq("comment_id", commentId).eq("user_id", user!.id);
       if (!error) {
         const s = new Set(likedCommentIds); s.delete(commentId); setLikedCommentIds(s);
         updateCommentLikeCount(postId, commentId, -1);
       }
     } else {
-      const { error } = await supabase.from("comment_likes").insert({ user_id: user.id, comment_id: commentId });
+      const { error } = await supabase.from("comment_likes").insert({ user_id: user!.id, comment_id: commentId });
       if (!error) {
         setLikedCommentIds(new Set([...Array.from(likedCommentIds), commentId]));
         updateCommentLikeCount(postId, commentId, 1);
@@ -393,12 +587,12 @@ export default function Dashboard() {
   const updateCommentLikeCount = (postId: string, commentId: string, increment: number) => {
     setExpandedComments((prev) => {
       const postComments = prev[postId] || [];
-      const updated = postComments.map((c: any) => {
+      const updated = postComments.map((c) => {
         if (c.id === commentId) {
           return { ...c, likes_count: Math.max(0, (c.likes_count || 0) + increment) };
         }
         if (c.replies) {
-          c.replies = c.replies.map((r: any) => r.id === commentId ? { ...r, likes_count: Math.max(0, (r.likes_count || 0) + increment) } : r);
+          c.replies = c.replies.map((r) => r.id === commentId ? { ...r, likes_count: Math.max(0, (r.likes_count || 0) + increment) } : r);
         }
         return c;
       });
@@ -407,8 +601,62 @@ export default function Dashboard() {
   };
 
   const markAllNotificationsAsRead = async () => {
-    const { error } = await supabase.from("notifications").update({ is_read: true }).eq("user_id", user.id).eq("is_read", false);
+    const { error } = await supabase.from("notifications").update({ is_read: true }).eq("user_id", user!.id).eq("is_read", false);
     if (!error) { setNotifications(notifications.map((n) => ({ ...n, is_read: true }))); setUnreadCount(0); }
+  };
+
+  const handleNotificationClick = async (n: Notification) => {
+    // 1. Close the panel
+    setIsNotificationsOpen(false);
+
+    // 2. Mark this individual notification as read (if not already)
+    if (!n.is_read) {
+      await supabase.from("notifications").update({ is_read: true }).eq("id", n.id);
+      setNotifications((prev) => prev.map((notif) => notif.id === n.id ? { ...notif, is_read: true } : notif));
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+    }
+
+    // 3. Navigate — use n.link if the DB provided one, otherwise fall back to type-based routing
+    if (n.link) {
+      // link values set by DB triggers, e.g. "feed", "departments", "profile", or a post anchor
+      const tab = n.link as ActiveTab;
+      setActiveTab(tab);
+      return;
+    }
+
+    // Type-based fallback navigation
+    switch (n.type) {
+      case "connection_request":
+      case "connection_accepted":
+        setActiveTab("feed");
+        break;
+      case "post_like":
+      case "post_comment":
+        setActiveTab("feed");
+        if (n.source_id) {
+          let post = posts.find((p) => p.id === n.source_id);
+          if (!post) {
+            const { data } = await supabase.from("posts").select(`*, author:profiles(*)`).eq("id", n.source_id).single();
+            if (data) {
+              post = data as Post;
+            }
+          }
+          if (post) {
+            setViewImagePost(post);
+          }
+        }
+        break;
+      case "post_share":
+      case "new_perk":
+        setActiveTab("feed");
+        break;
+      case "dept_request":
+      case "dept_accepted":
+        setActiveTab("departments");
+        break;
+      default:
+        setActiveTab("feed");
+    }
   };
 
   const fetchDeptMembers = async (deptId: string) => {
@@ -420,7 +668,7 @@ export default function Dashboard() {
 
   const handleOpenDept = async (dept: Department) => { setSelectedDept(dept); setActiveTab("departments"); fetchDeptMembers(dept.id); };
   const handleJoinRequest = async (deptId: string) => {
-    const { data, error } = await supabase.from("department_members").insert({ department_id: deptId, user_id: user.id, status: "pending" }).select().single();
+    const { data, error } = await supabase.from("department_members").insert({ department_id: deptId, user_id: user!.id, status: "pending" }).select().single();
     if (error) { alert(`Failed: ${error.message}`); return; }
     setMyPendingDeptRequest(data);
     alert("Join request sent to the department head!");
@@ -449,29 +697,39 @@ export default function Dashboard() {
     );
   }
 
-  const contextValue = {
+  const contextValue: DashboardContextValue = {
     user, profile, balance, setBalance,
     posts, setPosts, newPostContent, setNewPostContent, newPostImage, setNewPostImage, isPosting, activeTab, setActiveTab,
     savedPostIds, setSavedPostIds, likedPostIds, setLikedPostIds, likedCommentIds, setLikedCommentIds, sharedPostIds, setSharedPostIds, expandedPosts, setExpandedPosts,
     expandedComments, setExpandedComments, commentInputs, setCommentInputs, isCommentLoading,
-    shareModalPost, setShareModalPost, isSharingPost, setIsSharingPost, replyingToCommentId, setReplyingToCommentId,
+    shareModalPost,
+    setShareModalPost,
+    viewImagePost,
+    setViewImagePost,
+    isSharingPost,
+    setIsSharingPost, replyingToCommentId, setReplyingToCommentId,
     handleCreatePost, handleLike, handleToggleSave, handleShare, toggleComments, handlePostComment, handleCommentLike,
-    isEditingProfile, setIsEditingProfile, profileForm, setProfileForm, handleUpdateProfile,
+    handleEditPost, handleDeletePost,
+    isEditingProfile, setIsEditingProfile, profileForm, setProfileForm, handleUpdateProfile, handleAvatarUpload,
     myConnections, setMyConnections,
     colleagues, setColleagues, pendingRequests, setPendingRequests,
-    selectedProfile, setSelectedProfile, handleConnect, handleAccept,
-    perks, purchases, setPurchases, exchangeItems, isPurchasing, handlePurchase, transactions,
+    selectedProfile, setSelectedProfile, handleConnect, handleAccept, handleDecline,
+    perks, purchases, setPurchases, exchangeItems, setExchangeItems, isPurchasing, handlePurchase, transactions,
+    allTransactions, allUsers, isSendCoinsModalOpen, setIsSendCoinsModalOpen, handleSendCoins,
+    isListExchangeItemModalOpen, setIsListExchangeItemModalOpen, handleCreateExchangeItem,
     departments, myMembership, setMyMembership, myPendingDeptRequest, setMyPendingDeptRequest,
     selectedDept, setSelectedDept, deptMembers, isDeptLoading,
     handleOpenDept, handleJoinRequest, handleLeaveDept, handleApproveMember, handleRemoveMember,
     appFeatures, expandedMenus, setExpandedMenus,
     notifications, unreadCount, markAllNotificationsAsRead,
     searchQuery, setSearchQuery, isSearchOpen, setIsSearchOpen, searchResults, isSearching,
+    postsPage, hasMorePosts, isLoadingMorePosts, loadMorePosts,
+    perksPage, hasMorePerks, isLoadingMorePerks, loadMorePerks,
     handleLogout, fetchProfile,
   };
 
   return (
-    <DashboardContext.Provider value={contextValue as any}>
+    <DashboardContext.Provider value={contextValue}>
       <div className="min-h-screen bg-slate-50 text-slate-900 font-sans">
         {/* --- Top Navigation --- */}
         <nav className="sticky top-0 z-50 bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between shadow-sm">
@@ -560,7 +818,11 @@ export default function Dashboard() {
                       <div className="p-8 text-center text-slate-400"><Bell className="w-8 h-8 mx-auto mb-2 opacity-20" /><p className="text-xs font-bold uppercase tracking-widest">No notifications yet</p></div>
                     )}
                     {notifications.map((n: Notification) => (
-                      <div key={n.id} className={`p-4 border-b border-slate-50 flex gap-3 hover:bg-slate-50 transition-colors cursor-pointer ${!n.is_read ? "bg-primary-50/30" : ""}`}>
+                      <div
+                        key={n.id}
+                        onClick={() => n.type !== "connection_request" && handleNotificationClick(n)}
+                        className={`p-4 border-b border-slate-50 flex gap-3 transition-colors ${n.type !== "connection_request" ? "hover:bg-slate-50 cursor-pointer" : ""} ${!n.is_read ? "bg-primary-50/30" : ""}`}
+                      >
                         <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${n.type === "connection_request" ? "bg-blue-100 text-blue-600" : n.type === "connection_accepted" ? "bg-emerald-100 text-emerald-600" : n.type === "post_like" ? "bg-rose-100 text-rose-600" : n.type === "dept_request" ? "bg-indigo-100 text-indigo-600" : n.type === "dept_accepted" ? "bg-teal-100 text-teal-600" : "bg-amber-100 text-amber-600"}`}>
                           {n.type === "connection_request" && <UserPlus className="w-4 h-4" />}
                           {n.type === "connection_accepted" && <Check className="w-4 h-4" />}
@@ -570,9 +832,26 @@ export default function Dashboard() {
                           {n.type === "dept_accepted" && <UserCheck className="w-4 h-4" />}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs text-slate-700 leading-snug">{(n as any).message}</p>
+                          <p className="text-xs text-slate-700 leading-snug">{n.message || n.content}</p>
                           <p className="text-[10px] text-slate-400 mt-1 font-medium">{new Date(n.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
+                          {n.type === "connection_request" && n.source_id && (
+                            <div className="flex gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
+                              <button
+                                onClick={() => { handleAccept(n.source_id!); markAllNotificationsAsRead(); }}
+                                className="flex items-center gap-1 px-3 py-1 bg-primary-600 hover:bg-primary-700 text-white text-[10px] font-black uppercase tracking-widest rounded-lg transition-colors"
+                              >
+                                <Check className="w-3 h-3" /> Accept
+                              </button>
+                              <button
+                                onClick={() => { handleDecline(n.source_id!); }}
+                                className="flex items-center gap-1 px-3 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 text-[10px] font-black uppercase tracking-widest rounded-lg transition-colors"
+                              >
+                                <X className="w-3 h-3" /> Decline
+                              </button>
+                            </div>
+                          )}
                         </div>
+                        {!n.is_read && <div className="w-2 h-2 bg-primary-500 rounded-full shrink-0 self-center" />}
                       </div>
                     ))}
                   </div>
@@ -582,8 +861,12 @@ export default function Dashboard() {
             <button onClick={handleLogout} className="p-2 text-slate-500 hover:bg-red-50 hover:text-red-600 rounded-full transition-colors" title="Logout">
               <LogOut className="w-5 h-5" />
             </button>
-            <div className="w-9 h-9 bg-primary-100 text-primary-700 rounded-full border border-primary-200 overflow-hidden flex items-center justify-center text-sm font-bold">
-              {profile?.full_name?.split(" ").map((n: string) => n[0]).join("") || "👤"}
+            <div className="w-11 h-11 bg-primary-100 text-primary-700 rounded-full border border-primary-200 overflow-hidden flex items-center justify-center text-sm font-bold shrink-0">
+              {profile?.avatar_url ? (
+                <img src={profile.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+              ) : (
+                profile?.full_name?.split(" ").map((n: string) => n[0]).join("") || "👤"
+              )}
             </div>
           </div>
         </nav>
@@ -591,7 +874,7 @@ export default function Dashboard() {
         <div className="max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 p-6">
           {/* --- Left Sidebar (Nav) --- */}
           <aside className="lg:col-span-3 space-y-6 hidden lg:block">
-            <div className="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm select-none">
+            <div className="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm select-none overflow-y-auto space-y-1 pb-4">
               {appFeatures["news_feed"] !== false && (
                 <>
                   <NavItem icon={<Newspaper className="w-5 h-5" />} label="News Feed" active={activeTab === "feed"} onClick={() => setActiveTab("feed")} expandable expanded={expandedMenus["news_feed"]} onToggleExpand={() => setExpandedMenus((prev) => ({ ...prev, news_feed: !prev.news_feed }))} />
@@ -610,12 +893,12 @@ export default function Dashboard() {
 
               <div className="mt-4 mb-1">
                 <p className="px-3 py-1 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Advertising</p>
-                {appFeatures["wallet"] !== false && <NavItem icon={<Wallet className="w-5 h-5" />} label="Wallet" />}
+                {appFeatures["wallet"] !== false && <NavItem icon={<Wallet className="w-5 h-5" />} label="Wallet" active={activeTab === "wallet"} onClick={() => setActiveTab("wallet")} />}
               </div>
 
               <div className="mt-4 mb-1">
                 <p className="px-3 py-1 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Explore</p>
-                {appFeatures["people"] !== false && <NavItem icon={<UserSearch className="w-5 h-5" />} label="People" active={activeTab === "profile"} onClick={() => setActiveTab("profile")} />}
+                {appFeatures["people"] !== false && <NavItem icon={<User className="w-5 h-5" />} label="My Profile" active={activeTab === "profile"} onClick={() => setActiveTab("profile")} />}
                 {appFeatures["pages"] !== false && <NavItem icon={<Flag className="w-5 h-5" />} label="Pages" />}
                 {appFeatures["departments"] !== false && <NavItem icon={<Users className="w-5 h-5" />} label="Departments" active={activeTab === "departments"} onClick={() => { setActiveTab("departments"); setSelectedDept(null); }} />}
                 {appFeatures["events"] !== false && <NavItem icon={<Calendar className="w-5 h-5" />} label="Events" />}
@@ -630,9 +913,9 @@ export default function Dashboard() {
 
             <div className="bg-gradient-to-br from-primary-600 to-indigo-700 rounded-2xl p-6 text-white shadow-lg overflow-hidden relative">
               <div className="relative z-10">
-                <p className="text-primary-100 text-sm opacity-80 mb-1">Total Savings</p>
-                <h3 className="text-3xl font-bold mb-4 font-mono">${balance.toLocaleString()}</h3>
-                <button className="w-full bg-white/20 hover:bg-white/30 backdrop-blur-md text-white py-2 rounded-xl text-sm font-medium transition-all">View Dividends</button>
+                <p className="text-primary-100 text-sm opacity-80 mb-1">Coin Balance</p>
+                <h3 className="text-3xl font-bold mb-4 font-mono">¢{balance.toLocaleString()}</h3>
+                <button onClick={() => setActiveTab("wallet")} className="w-full bg-white/20 hover:bg-white/30 backdrop-blur-md text-white py-2 rounded-xl text-sm font-medium transition-all">View History</button>
               </div>
               <div className="absolute -right-4 -bottom-4 opacity-20 transform rotate-12"><Trophy className="w-32 h-32" /></div>
             </div>
@@ -643,6 +926,7 @@ export default function Dashboard() {
             {(activeTab === "feed" || activeTab === "feed_recent" || activeTab === "feed_popular" || activeTab === "feed_discover" || activeTab === "saved_posts" || activeTab === "my_articles") && <NewsFeed />}
             {activeTab === "profile" && <ProfileSection />}
             {activeTab === "departments" && <DepartmentsSection />}
+            {activeTab === "wallet" && <WalletSection />}
           </main>
 
           {/* --- Right Sidebar (Widgets) --- */}
@@ -658,7 +942,7 @@ export default function Dashboard() {
                     <h3 className="font-bold text-slate-800 text-sm">Employee Exchange</h3>
                     <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">User-posted Items</p>
                   </div>
-                  <button className="flex items-center gap-1 text-[8px] font-black text-white bg-slate-800 px-3 py-1.5 rounded-lg hover:bg-slate-700 transition-colors uppercase tracking-widest">
+                  <button onClick={() => setIsListExchangeItemModalOpen(true)} className="flex items-center gap-1 text-[8px] font-black text-white bg-slate-800 px-3 py-1.5 rounded-lg hover:bg-slate-700 transition-colors uppercase tracking-widest">
                     <Plus className="w-2.5 h-2.5" /> LIST ITEM
                   </button>
                 </div>
@@ -691,6 +975,9 @@ export default function Dashboard() {
         {/* Modals */}
         <ShareModal />
         <ProfileModal />
+        <SendCoinsModal />
+        <ListExchangeItemModal />
+        <PostImageModal />
       </div>
     </DashboardContext.Provider>
   );

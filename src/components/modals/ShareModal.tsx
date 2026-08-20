@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabase";
 export function ShareModal() {
   const {
     user,
+    posts,
     shareModalPost,
     setShareModalPost,
     isSharingPost,
@@ -15,6 +16,8 @@ export function ShareModal() {
     handleShare,
     setPosts,
   } = useDashboard();
+
+  const [shareComment, setShareComment] = React.useState("");
 
   if (!shareModalPost) return null;
 
@@ -25,30 +28,29 @@ export function ShareModal() {
     }
     setIsSharingPost(true);
     try {
-      const comment = (document.getElementById(`share-comment-${shareModalPost.id}`) as HTMLTextAreaElement)?.value;
+      const { data: newPost, error: insertError } = await supabase
+        .from("posts")
+        .insert({
+          author_id: user!.id,
+          content: shareModalPost.content || "",
+          shared_post_id: shareModalPost.id,
+          share_comment: shareComment.trim() || null,
+        })
+        .select(`*, author:profiles(*), shared_post:shared_post_id(*, author:profiles(*))`)
+        .single();
 
-      const { error: insertError } = await supabase.from("posts").insert({
-        author_id: user.id,
-        content: shareModalPost.content || "",
-        shared_post_id: shareModalPost.id,
-        share_comment: comment?.trim() || null,
-      });
-
-      if (!insertError) {
+      if (!insertError && newPost) {
         await handleShare(shareModalPost.id);
-        const { data: postsData } = await supabase
-          .from("posts")
-          .select(`*, author:profiles(*), shared_post:shared_post_id(*, author:profiles(*))`)
-          .order("created_at", { ascending: false });
-        if (postsData) setPosts(postsData as any);
+        setPosts([newPost as any, ...posts]);
       } else {
-        alert("Failed to share post: " + insertError.message);
+        alert("Failed to share post: " + insertError?.message);
       }
     } catch (err: any) {
       alert("An error occurred while sharing: " + err.message);
     } finally {
       setIsSharingPost(false);
       setShareModalPost(null);
+      setShareComment("");
     }
   };
 
@@ -89,7 +91,8 @@ export function ShareModal() {
         <div className="px-6 pt-4">
           <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Add a comment (optional)</p>
           <textarea
-            id={`share-comment-${shareModalPost.id}`}
+            value={shareComment}
+            onChange={(e) => setShareComment(e.target.value)}
             rows={3}
             placeholder="Say something about this post..."
             className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none"

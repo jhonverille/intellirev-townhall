@@ -3,6 +3,9 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    font-size: 18px; /* Scales the entire rem-based UI — bump to 19px for even larger */
+  }
   body {
     @apply text-slate-900 bg-slate-50;
   }

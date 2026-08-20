@@ -1,8 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useRef, useState } from "react";
 import { useDashboard } from "@/context/DashboardContext";
-import { User, MapPin, Users, Check } from "lucide-react";
+import { User, MapPin, Users, Camera, Loader2 } from "lucide-react";
 
 export function ProfileSection() {
   const {
@@ -12,10 +12,14 @@ export function ProfileSection() {
     profileForm,
     setProfileForm,
     handleUpdateProfile,
+    handleAvatarUpload,
     myConnections,
     user,
     setSelectedProfile,
   } = useDashboard();
+
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -23,8 +27,44 @@ export function ProfileSection() {
       <div className="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm relative overflow-hidden">
         <div className="absolute top-0 left-0 w-full h-32 bg-gradient-to-r from-primary-500 to-indigo-600" />
         <div className="relative z-10 flex flex-col sm:flex-row gap-6 items-end sm:items-center mt-12">
-          <div className="w-24 h-24 bg-white border-4 border-white rounded-2xl flex items-center justify-center text-4xl font-black text-primary-600 shadow-xl shrink-0">
-            {profile?.full_name?.charAt(0) || "👤"}
+          {/* Avatar — shows photo if set, falls back to initials; camera overlay in edit mode */}
+          <div className="relative shrink-0 group">
+            <div className="w-24 h-24 bg-white border-4 border-white rounded-2xl shadow-xl overflow-hidden flex items-center justify-center">
+              {profile?.avatar_url ? (
+                <img src={profile.avatar_url} alt={profile.full_name || "Avatar"} className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-4xl font-black text-primary-600">{profile?.full_name?.charAt(0) || "👤"}</span>
+              )}
+            </div>
+            {/* Upload overlay — only visible in edit mode */}
+            {isEditingProfile && (
+              <button
+                type="button"
+                onClick={() => avatarInputRef.current?.click()}
+                disabled={isUploadingAvatar}
+                className="absolute inset-0 rounded-2xl bg-slate-900/50 flex flex-col items-center justify-center text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                title="Change photo"
+              >
+                {isUploadingAvatar
+                  ? <Loader2 className="w-6 h-6 animate-spin" />
+                  : <><Camera className="w-6 h-6" /><span className="text-[9px] font-bold mt-1">CHANGE</span></>
+                }
+              </button>
+            )}
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setIsUploadingAvatar(true);
+                await handleAvatarUpload(file);
+                setIsUploadingAvatar(false);
+                e.target.value = "";
+              }}
+            />
           </div>
           <div className="flex-1 text-center sm:text-left">
             <h2 className="text-3xl font-black text-slate-800">{profile?.full_name}</h2>
@@ -155,8 +195,11 @@ export function ProfileSection() {
             const colleague = conn.requester_id === user?.id ? conn.recipient : conn.requester;
             return (
               <div key={conn.id} className="flex items-center gap-3 p-3 bg-white border border-slate-200 hover:border-primary-200 shadow-sm hover:shadow transition-all rounded-xl cursor-pointer group">
-                <div className="w-12 h-12 bg-primary-50 border border-primary-100 rounded-full flex items-center justify-center text-lg font-black text-primary-700 shrink-0 group-hover:bg-primary-600 group-hover:text-white transition-colors">
-                  {colleague?.full_name?.charAt(0) || "👤"}
+                <div className="w-12 h-12 bg-primary-50 border border-primary-100 rounded-full shrink-0 overflow-hidden flex items-center justify-center text-lg font-black text-primary-700 group-hover:ring-2 group-hover:ring-primary-400 transition-all">
+                  {colleague?.avatar_url
+                    ? <img src={colleague.avatar_url} alt={colleague.full_name || ""} className="w-full h-full object-cover" />
+                    : <span className="group-hover:text-primary-600">{colleague?.full_name?.charAt(0) || "👤"}</span>
+                  }
                 </div>
                 <div className="overflow-hidden flex-1">
                   <p className="text-sm font-bold text-slate-800 truncate">{colleague?.full_name}</p>
