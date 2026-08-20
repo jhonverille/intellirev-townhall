@@ -23,7 +23,8 @@ import {
   Save,
   LayoutList,
   ToggleLeft,
-  ToggleRight
+  ToggleRight,
+  Award
 } from "lucide-react";
 import { contentTypeIcon } from "@/lib/contentType";
 
@@ -57,6 +58,19 @@ export default function AdminDashboard() {
   // Transfer modal
   const [transferUser, setTransferUser] = useState<any>(null);
   const [transferDeptId, setTransferDeptId] = useState('');
+
+  // Badges
+  const [badges, setBadges] = useState<any[]>([]);
+  const [newBadge, setNewBadge] = useState({ name: '', description: '', icon: '🏆', color: '#f59e0b', tier: 'standard' });
+  const [editingBadge, setEditingBadge] = useState<any>(null);
+  const [isBadgeSubmitting, setIsBadgeSubmitting] = useState(false);
+
+  // Grant/revoke badge modal
+  const [badgeUser, setBadgeUser] = useState<any>(null);
+  const [badgeUserGrants, setBadgeUserGrants] = useState<any[]>([]);
+  const [selectedBadgeId, setSelectedBadgeId] = useState('');
+  const [grantReason, setGrantReason] = useState('');
+  const [isGranting, setIsGranting] = useState(false);
 
   useEffect(() => {
     const checkAdmin = async () => {
@@ -109,7 +123,105 @@ export default function AdminDashboard() {
       .order("label");
     if (featuresData) setNavFeatures(featuresData);
 
+    // Fetch badge catalog
+    const { data: badgesData } = await supabase.from("badges").select("*").order("created_at", { ascending: false });
+    if (badgesData) setBadges(badgesData);
+
     setLoading(false);
+  };
+
+  // =====================
+  // BADGE HANDLERS
+  // =====================
+  const handleCreateBadge = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsBadgeSubmitting(true);
+
+    const { data, error } = await supabase.from("badges").insert([newBadge]).select().single();
+
+    if (data && !error) {
+      setBadges([data, ...badges]);
+      setNewBadge({ name: '', description: '', icon: '🏆', color: '#f59e0b', tier: 'standard' });
+    } else if (error) {
+      alert(`Failed to create badge: ${error.message}`);
+    }
+    setIsBadgeSubmitting(false);
+  };
+
+  const handleUpdateBadge = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsBadgeSubmitting(true);
+
+    const { data, error } = await supabase
+      .from("badges")
+      .update({
+        name: editingBadge.name,
+        description: editingBadge.description,
+        icon: editingBadge.icon,
+        color: editingBadge.color,
+        tier: editingBadge.tier,
+        is_active: editingBadge.is_active,
+      })
+      .eq("id", editingBadge.id)
+      .select()
+      .single();
+
+    if (data && !error) {
+      setBadges(badges.map(b => b.id === editingBadge.id ? data : b));
+      setEditingBadge(null);
+    } else if (error) {
+      alert(`Failed to update badge: ${error.message}`);
+    }
+    setIsBadgeSubmitting(false);
+  };
+
+  const openBadgeModal = async (user: any) => {
+    setBadgeUser(user);
+    setSelectedBadgeId('');
+    setGrantReason('');
+    setBadgeUserGrants([]);
+    const { data } = await supabase
+      .from("user_badges")
+      .select("*, badge:badges(*)")
+      .eq("user_id", user.id)
+      .is("revoked_at", null)
+      .order("granted_at", { ascending: false });
+    if (data) setBadgeUserGrants(data);
+  };
+
+  const handleGrantBadge = async () => {
+    if (!badgeUser || !selectedBadgeId) { alert("Please select a badge to award."); return; }
+    setIsGranting(true);
+
+    // NOTE: unlike handleTransferUser, this is ADDITIVE. Do not delete existing rows here —
+    // that would wipe every badge the employee holds.
+    const { error } = await supabase.rpc("grant_badge", {
+      p_badge_id: selectedBadgeId,
+      p_user_id: badgeUser.id,
+      p_reason: grantReason.trim() || null,
+    });
+
+    if (error) {
+      alert(`Failed to award badge: ${error.message}`);
+      setIsGranting(false);
+      return;
+    }
+
+    await openBadgeModal(badgeUser);   // refresh the grant list in place
+    setSelectedBadgeId('');
+    setGrantReason('');
+    setIsGranting(false);
+  };
+
+  const handleRevokeBadge = async (userBadgeId: string) => {
+    if (!confirm("Revoke this badge? The record is kept for audit but the badge stops showing.")) return;
+
+    const { error } = await supabase.rpc("revoke_badge", { p_user_badge_id: userBadgeId });
+    if (error) {
+      alert(`Failed to revoke badge: ${error.message}`);
+      return;
+    }
+    setBadgeUserGrants(prev => prev.filter(g => g.id !== userBadgeId));
   };
 
   const handleUpdateUser = async (e: React.FormEvent) => {
@@ -346,7 +458,13 @@ export default function AdminDashboard() {
             >
                <Film className="w-4 h-4" /> Office Perks Management
             </button>
-            <button 
+            <button
+               onClick={() => setActiveTab('badges')}
+               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${activeTab === 'badges' ? 'bg-primary-600 text-white shadow-md' : 'text-slate-600 hover:bg-slate-200 bg-slate-100'}`}
+            >
+               <Award className="w-4 h-4" /> Recognition Badges
+            </button>
+            <button
                onClick={() => setActiveTab('nav')}
                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${activeTab === 'nav' ? 'bg-primary-600 text-white shadow-md' : 'text-slate-600 hover:bg-slate-200 bg-slate-100'}`}
             >
@@ -436,6 +554,9 @@ export default function AdminDashboard() {
                                        <div className="flex justify-end gap-1">
                                           <button onClick={() => { setTransferUser(user); setTransferDeptId(departments.find(d => d.name === user.department)?.id || ''); }} className="text-slate-400 hover:text-indigo-600 p-1 transition-colors" title="Transfer department">
                                              <ArrowRightLeft className="w-4 h-4" />
+                                          </button>
+                                          <button onClick={() => openBadgeModal(user)} className="text-slate-400 hover:text-amber-600 p-1 transition-colors" title="Manage badges">
+                                             <Award className="w-4 h-4" />
                                           </button>
                                           <button onClick={() => setEditingUser(user)} className="text-slate-400 hover:text-primary-600 p-1 transition-colors" title="Edit user">
                                              <Edit className="w-4 h-4" />
@@ -584,6 +705,97 @@ export default function AdminDashboard() {
                               </div>
                               <button onClick={() => setEditingPerk({ ...perk })} className="text-slate-400 hover:text-primary-600 p-1.5 h-fit transition-colors rounded-lg hover:bg-primary-50 shrink-0" title="Edit">
                                  <Edit className="w-3.5 h-3.5" />
+                              </button>
+                           </div>
+                        ))}
+                     </div>
+                  </div>
+               </div>
+            )}
+
+            {/* =========== RECOGNITION BADGES =========== */}
+            {activeTab === 'badges' && (
+               <div className="space-y-8">
+                  <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+                     <h2 className="text-lg font-bold text-slate-800 mb-1 flex items-center gap-2">
+                        <Award className="w-5 h-5 text-amber-500" /> Create a Badge
+                     </h2>
+                     <p className="text-sm text-slate-500 mb-6">
+                        Badges are awarded by admins and can never be bought, sold, or traded — that is what keeps them meaningful.
+                     </p>
+                     <form onSubmit={handleCreateBadge} className="grid grid-cols-2 gap-4">
+                        <div className="col-span-2 sm:col-span-1">
+                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Name</label>
+                           <input required type="text" placeholder="e.g. Employee of the Month" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newBadge.name} onChange={e => setNewBadge({...newBadge, name: e.target.value})} />
+                        </div>
+                        <div className="col-span-2 sm:col-span-1">
+                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Tier</label>
+                           <select className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newBadge.tier} onChange={e => setNewBadge({...newBadge, tier: e.target.value})}>
+                              <option value="standard">Standard</option>
+                              <option value="silver">Silver</option>
+                              <option value="gold">Gold</option>
+                              <option value="platinum">Platinum</option>
+                           </select>
+                        </div>
+                        <div className="col-span-2">
+                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Description</label>
+                           <input type="text" placeholder="What does earning this badge mean?" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newBadge.description} onChange={e => setNewBadge({...newBadge, description: e.target.value})} />
+                        </div>
+                        <div className="col-span-2 sm:col-span-1">
+                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Icon (emoji)</label>
+                           <input type="text" maxLength={4} className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newBadge.icon} onChange={e => setNewBadge({...newBadge, icon: e.target.value})} />
+                        </div>
+                        <div className="col-span-2 sm:col-span-1">
+                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Color</label>
+                           <div className="flex gap-2 items-center">
+                              <input type="color" className="h-9 w-12 rounded border border-slate-200 cursor-pointer" value={newBadge.color} onChange={e => setNewBadge({...newBadge, color: e.target.value})} />
+                              <span className="text-xs font-mono text-slate-500">{newBadge.color}</span>
+                           </div>
+                        </div>
+                        <div className="col-span-2">
+                           <button type="submit" disabled={isBadgeSubmitting} className="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-50">
+                              <Plus className="w-4 h-4" /> Add Badge
+                           </button>
+                        </div>
+                     </form>
+                  </div>
+
+                  <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                     <div className="p-6 border-b border-slate-100">
+                        <h2 className="text-lg font-bold text-slate-800">Badge Catalog</h2>
+                        <p className="text-sm text-slate-500 mt-1">Award these to employees from the Employee Directory.</p>
+                     </div>
+                     <div className="divide-y divide-slate-100">
+                        {badges.length === 0 && (
+                           <p className="p-6 text-sm text-slate-400 italic">No badges yet. Create one above.</p>
+                        )}
+                        {badges.map(badge => (
+                           <div key={badge.id} className="p-4 flex items-center gap-4">
+                              <div
+                                 className="w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0 border"
+                                 style={{ backgroundColor: badge.color + '1A', borderColor: badge.color + '33' }}
+                              >
+                                 {badge.icon}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                 <div className="flex items-center gap-2 flex-wrap">
+                                    <p className="font-bold text-slate-800 text-sm">{badge.name}</p>
+                                    <span
+                                       className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded border"
+                                       style={{ color: badge.color, backgroundColor: badge.color + '14', borderColor: badge.color + '33' }}
+                                    >
+                                       {badge.tier}
+                                    </span>
+                                    {!badge.is_active && (
+                                       <span className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 border border-slate-200">
+                                          Inactive
+                                       </span>
+                                    )}
+                                 </div>
+                                 <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{badge.description || <span className="italic text-slate-300">No description</span>}</p>
+                              </div>
+                              <button onClick={() => setEditingBadge({ ...badge })} className="text-slate-400 hover:text-primary-600 p-1.5 transition-colors rounded-lg hover:bg-primary-50 shrink-0" title="Edit badge">
+                                 <Edit className="w-4 h-4" />
                               </button>
                            </div>
                         ))}
@@ -809,6 +1021,127 @@ export default function AdminDashboard() {
                      <button onClick={() => setTransferUser(null)} className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-lg text-sm font-bold">Cancel</button>
                      <button onClick={handleTransferUser} disabled={isDeptSubmitting || !transferDeptId} className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50">
                         <ArrowRightLeft className="w-4 h-4" /> Transfer
+                     </button>
+                  </div>
+               </div>
+            </div>
+         </div>
+      )}
+
+      {/* Edit Badge Modal */}
+      {editingBadge && (
+         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+               <div className="p-5 border-b border-slate-100 flex justify-between items-center">
+                  <h3 className="font-bold text-slate-800 flex items-center gap-2"><Award className="w-4 h-4 text-amber-500" /> Edit Badge</h3>
+                  <button onClick={() => setEditingBadge(null)} className="text-slate-400 hover:text-slate-600"><XCircle className="w-5 h-5" /></button>
+               </div>
+               <form onSubmit={handleUpdateBadge} className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+                  <div>
+                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Name</label>
+                     <input required type="text" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingBadge.name} onChange={e => setEditingBadge({...editingBadge, name: e.target.value})} />
+                  </div>
+                  <div>
+                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Description</label>
+                     <input type="text" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingBadge.description || ''} onChange={e => setEditingBadge({...editingBadge, description: e.target.value})} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                     <div>
+                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Icon</label>
+                        <input type="text" maxLength={4} className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingBadge.icon} onChange={e => setEditingBadge({...editingBadge, icon: e.target.value})} />
+                     </div>
+                     <div>
+                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Tier</label>
+                        <select className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingBadge.tier} onChange={e => setEditingBadge({...editingBadge, tier: e.target.value})}>
+                           <option value="standard">Standard</option>
+                           <option value="silver">Silver</option>
+                           <option value="gold">Gold</option>
+                           <option value="platinum">Platinum</option>
+                        </select>
+                     </div>
+                  </div>
+                  <div>
+                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Color</label>
+                     <div className="flex gap-2 items-center">
+                        <input type="color" className="h-9 w-12 rounded border border-slate-200 cursor-pointer" value={editingBadge.color} onChange={e => setEditingBadge({...editingBadge, color: e.target.value})} />
+                        <span className="text-xs font-mono text-slate-500">{editingBadge.color}</span>
+                     </div>
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                     <input type="checkbox" checked={editingBadge.is_active} onChange={e => setEditingBadge({...editingBadge, is_active: e.target.checked})} className="rounded border-slate-300" />
+                     <span className="text-sm text-slate-700 font-medium">Active (inactive badges cannot be awarded)</span>
+                  </label>
+                  <div className="flex gap-3 pt-4 border-t border-slate-100">
+                     <button type="button" onClick={() => setEditingBadge(null)} className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-lg text-sm font-bold">Cancel</button>
+                     <button type="submit" disabled={isBadgeSubmitting} className="flex-1 bg-primary-600 hover:bg-primary-700 text-white py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2">
+                        <Save className="w-4 h-4" /> Save Changes
+                     </button>
+                  </div>
+               </form>
+            </div>
+         </div>
+      )}
+
+      {/* Award / Revoke Badge Modal */}
+      {badgeUser && (
+         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden">
+               <div className="p-5 border-b border-slate-100 flex justify-between items-center">
+                  <h3 className="font-bold text-slate-800 flex items-center gap-2"><Award className="w-4 h-4 text-amber-500" /> Recognition</h3>
+                  <button onClick={() => setBadgeUser(null)} className="text-slate-400 hover:text-slate-600"><XCircle className="w-5 h-5" /></button>
+               </div>
+               <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+                  <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                     <div className="w-10 h-10 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-bold shrink-0">
+                        {badgeUser.full_name?.charAt(0)}
+                     </div>
+                     <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-800 truncate">{badgeUser.full_name}</p>
+                        <p className="text-xs text-slate-500">{badgeUserGrants.length} badge{badgeUserGrants.length === 1 ? '' : 's'} held</p>
+                     </div>
+                  </div>
+
+                  {badgeUserGrants.length > 0 && (
+                     <div>
+                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Currently Held</label>
+                        <div className="space-y-2">
+                           {badgeUserGrants.map(g => (
+                              <div key={g.id} className="flex items-center gap-2 p-2 rounded-lg border" style={{ backgroundColor: (g.badge?.color || '#64748b') + '0F', borderColor: (g.badge?.color || '#64748b') + '33' }}>
+                                 <span className="text-base shrink-0">{g.badge?.icon}</span>
+                                 <div className="min-w-0 flex-1">
+                                    <p className="text-xs font-bold text-slate-800 truncate">{g.badge?.name}</p>
+                                    {g.reason && <p className="text-[10px] text-slate-500 truncate">{g.reason}</p>}
+                                 </div>
+                                 <button onClick={() => handleRevokeBadge(g.id)} className="text-slate-400 hover:text-red-600 p-1 shrink-0 transition-colors" title="Revoke badge">
+                                    <XCircle className="w-4 h-4" />
+                                 </button>
+                              </div>
+                           ))}
+                        </div>
+                     </div>
+                  )}
+
+                  <div className="pt-2 border-t border-slate-100">
+                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Award a Badge</label>
+                     <select className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={selectedBadgeId} onChange={e => setSelectedBadgeId(e.target.value)}>
+                        <option value="">— Select Badge —</option>
+                        {badges
+                           .filter(b => b.is_active && !badgeUserGrants.some(g => g.badge_id === b.id))
+                           .map(b => (
+                              <option key={b.id} value={b.id}>{b.icon} {b.name}</option>
+                           ))}
+                     </select>
+                  </div>
+
+                  <div>
+                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Reason <span className="text-slate-400 font-normal normal-case tracking-normal">(optional, shown on their profile)</span></label>
+                     <input type="text" placeholder="What did they do?" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={grantReason} onChange={e => setGrantReason(e.target.value)} />
+                  </div>
+
+                  <div className="flex gap-3 pt-2">
+                     <button onClick={() => setBadgeUser(null)} className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-lg text-sm font-bold">Close</button>
+                     <button onClick={handleGrantBadge} disabled={isGranting || !selectedBadgeId} className="flex-1 bg-amber-500 hover:bg-amber-600 text-white py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50">
+                        <Award className="w-4 h-4" /> Award
                      </button>
                   </div>
                </div>

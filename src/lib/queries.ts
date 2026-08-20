@@ -10,8 +10,15 @@
  * featured badge) is a one-line change here rather than a hunt through page.tsx.
  */
 
-/** Fields selected for any embedded profile (post author, commenter, connection peer, seller). */
-export const PROFILE_FIELDS = "*";
+/**
+ * Fields selected for any embedded profile (post author, commenter, connection peer, seller).
+ * The featured badge is joined here so it appears next to the name on every surface at once.
+ *
+ * The FK must be named explicitly: `profiles` has TWO relationships to `badges`
+ * (profiles.featured_badge_id -> badges.id, and badges.created_by -> profiles.id), so a bare
+ * `badges(*)` is ambiguous and PostgREST answers 300 / PGRST201.
+ */
+export const PROFILE_FIELDS = "*, featured_badge:badges!profiles_featured_badge_id_fkey(*)";
 
 /** Posts, including the embedded original when the post is a share. */
 export const POST_SELECT =

@@ -1,11 +1,35 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useDashboard } from "@/context/DashboardContext";
 import { X, MapPin, UserPlus, Check } from "lucide-react";
+import { supabase } from "@/lib/supabase";
+import { BadgeChip } from "@/components/UserName";
+import type { UserBadge } from "@/types";
 
 export function ProfileModal() {
   const { user, selectedProfile, setSelectedProfile, myConnections, pendingRequests, handleConnect } = useDashboard();
+
+  // Badges are fetched per modal open rather than joined onto every profile query —
+  // it's user-initiated and modal-scoped, so one extra query is cheaper than widening
+  // every embedded profile select.
+  const [profileBadges, setProfileBadges] = useState<UserBadge[]>([]);
+
+  useEffect(() => {
+    if (!selectedProfile?.id) { setProfileBadges([]); return; }
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase
+        .from("user_badges")
+        .select("*, badge:badges(*)")
+        .eq("user_id", selectedProfile.id)
+        .is("revoked_at", null)
+        .order("granted_at", { ascending: false });
+      // Guard against a stale response landing after the user opened a different profile.
+      if (!cancelled && data) setProfileBadges(data as UserBadge[]);
+    })();
+    return () => { cancelled = true; };
+  }, [selectedProfile?.id]);
 
   if (!selectedProfile) return null;
 
@@ -45,11 +69,24 @@ export function ProfileModal() {
 
         {/* Info */}
         <div className="pt-2 pb-6 px-6 w-full text-center">
-          <h2 className="text-xl font-bold text-slate-800 mb-0.5">{selectedProfile.full_name}</h2>
+          <h2 className="text-xl font-bold text-slate-800 mb-0.5 flex items-center justify-center gap-1.5">
+            {selectedProfile.full_name}
+            {selectedProfile.featured_badge && (
+              <BadgeChip badge={selectedProfile.featured_badge} size="sm" iconOnly />
+            )}
+          </h2>
           <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">
             {selectedProfile.job_title || selectedProfile.role}
             {selectedProfile.department && <span className="ml-1">• {selectedProfile.department}</span>}
           </p>
+
+          {profileBadges.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 justify-center mt-3">
+              {profileBadges.map((ub) =>
+                ub.badge ? <BadgeChip key={ub.id} badge={ub.badge} size="sm" reason={ub.reason} /> : null
+              )}
+            </div>
+          )}
           {selectedProfile.location && (
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1 flex items-center justify-center gap-1">
               <MapPin className="w-3 h-3" /> {selectedProfile.location}

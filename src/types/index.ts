@@ -1,7 +1,32 @@
+export interface Badge {
+  id: string;
+  name: string;
+  description?: string;
+  icon: string;
+  color: string;
+  tier: 'standard' | 'silver' | 'gold' | 'platinum';
+  is_active: boolean;
+  created_at: string;
+}
+
+/** A badge award. Revocation is soft, so always filter `revoked_at is null` when reading. */
+export interface UserBadge {
+  id: string;
+  badge_id: string;
+  user_id: string;
+  granted_by?: string;
+  reason?: string;
+  granted_at: string;
+  revoked_at?: string | null;
+  badge?: Badge;
+}
+
 export interface Profile {
   id: string;
   email: string;
   role: 'employee' | 'admin';
+  featured_badge_id?: string | null;
+  featured_badge?: Badge | null;
   full_name?: string;
   job_title?: string;
   department?: string;

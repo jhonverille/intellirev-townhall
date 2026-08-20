@@ -7,6 +7,7 @@ import {
   Bookmark, ChevronDown, Pencil, Trash2, Check, X as XIcon
 } from "lucide-react";
 import { Post, Comment } from "@/types";
+import { UserName } from "@/components/UserName";
 
 export function NewsFeed() {
   const {
@@ -174,10 +175,10 @@ export function NewsFeed() {
                     </div>
                     <div>
                       <p className="text-sm text-slate-700 leading-snug">
-                        <span className="font-bold text-slate-900">{post.author?.full_name}</span>
+                        <UserName profile={post.author} className="font-bold text-slate-900" />
                         {" shared "}
                         {hasSharedData ? (
-                          <span className="font-bold text-primary-600">{sharedData.author?.full_name}</span>
+                          <UserName profile={sharedData.author} className="font-bold text-primary-600" />
                         ) : (
                           <span className="text-slate-400 italic">a post</span>
                         )}
@@ -272,7 +273,7 @@ export function NewsFeed() {
                           )}
                         </div>
                         <div>
-                          <p className="text-sm font-bold text-slate-800">{sharedData.author?.full_name}</p>
+                          <p className="text-sm font-bold text-slate-800"><UserName profile={sharedData.author} /></p>
                           <p className="text-[10px] text-slate-400">
                             {new Date(sharedData.created_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
                           </p>
@@ -424,7 +425,7 @@ export function NewsFeed() {
                           </div>
                           <div className="flex-1">
                             <div className="bg-white rounded-2xl px-4 py-2.5 shadow-sm border border-slate-100 inline-block min-w-[200px]">
-                              <p className="text-xs font-bold text-slate-800">{comment.user?.full_name}</p>
+                              <p className="text-xs font-bold text-slate-800"><UserName profile={comment.user} badgeSize="xs" /></p>
                               <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{comment.content}</p>
                             </div>
                             <div className="flex items-center gap-4 mt-1 ml-2 text-[10px] font-bold text-slate-500">
@@ -453,7 +454,7 @@ export function NewsFeed() {
                                 </div>
                                 <div className="flex-1">
                                   <div className="bg-white rounded-2xl px-3 py-2 shadow-sm border border-slate-100 inline-block min-w-[150px]">
-                                    <p className="text-[10px] font-bold text-slate-800">{reply.user?.full_name}</p>
+                                    <p className="text-[10px] font-bold text-slate-800"><UserName profile={reply.user} badgeSize="xs" /></p>
                                     <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{reply.content}</p>
                                   </div>
                                   <div className="flex items-center gap-4 mt-1 ml-2 text-[10px] font-bold text-slate-500">

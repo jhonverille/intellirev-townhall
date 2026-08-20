@@ -4,6 +4,7 @@ import React, { useEffect } from "react";
 import { useDashboard } from "@/context/DashboardContext";
 import { X, ThumbsUp, MessageCircle, Share2, Send } from "lucide-react";
 import { Comment } from "@/types";
+import { UserName } from "@/components/UserName";
 
 export function PostImageModal() {
   const {
@@ -107,7 +108,7 @@ export function PostImageModal() {
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-slate-800">{comment.user?.full_name}</p>
+                      <p className="text-xs font-bold text-slate-800"><UserName profile={comment.user} badgeSize="xs" /></p>
                       <p className="text-xs text-slate-600 mt-0.5 leading-relaxed break-words">{comment.content}</p>
                       <div className="flex items-center gap-3 mt-1.5 text-[10px] font-bold text-slate-500">
                         <span className="text-slate-400 font-normal">
@@ -136,7 +137,7 @@ export function PostImageModal() {
                             )}
                           </div>
                           <div className="flex-1 min-w-0">
-                            <p className="text-[10px] font-bold text-slate-800">{reply.user?.full_name}</p>
+                            <p className="text-[10px] font-bold text-slate-800"><UserName profile={reply.user} badgeSize="xs" /></p>
                             <p className="text-xs text-slate-600 mt-0.5 leading-relaxed break-words">{reply.content}</p>
                             <div className="flex items-center gap-3 mt-1.5 text-[10px] font-bold text-slate-500">
                               <span className="text-slate-400 font-normal">
@@ -324,7 +325,7 @@ export function PostImageModal() {
                     )}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold text-slate-800">{comment.user?.full_name}</p>
+                    <p className="text-xs font-bold text-slate-800"><UserName profile={comment.user} badgeSize="xs" /></p>
                     <p className="text-xs text-slate-600 mt-0.5 leading-relaxed break-words">{comment.content}</p>
                     <div className="flex items-center gap-3 mt-1.5 text-[10px] font-bold text-slate-500">
                       <span className="text-slate-400 font-normal">
@@ -353,7 +354,7 @@ export function PostImageModal() {
                           )}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-[10px] font-bold text-slate-800">{reply.user?.full_name}</p>
+                          <p className="text-[10px] font-bold text-slate-800"><UserName profile={reply.user} badgeSize="xs" /></p>
                           <p className="text-xs text-slate-600 mt-0.5 leading-relaxed break-words">{reply.content}</p>
                           <div className="flex items-center gap-3 mt-1.5 text-[10px] font-bold text-slate-500">
                             <span className="text-slate-400 font-normal">

@@ -1,34 +1,42 @@
 ## Current Task
-Phase 1 (foundations) + Phase 2 (My Collection) — COMPLETE, uncommitted.
+Phase 3 (recognition badges) — code complete. Employee side verified; admin UI NOT yet verified.
 
-## Plan
-1. Fix `Notification` interface + dead `n.link` branch — done
-2. Fix RPC actor-spoofing hole — done (old signatures DROPPED, not just replaced)
-3. Extract `src/lib/contentType.tsx`, narrow `Perk.content_type` union — done
-4. Hoist select strings to `src/lib/queries.ts` (16 call sites) — done
-5. My Collection card on ProfileSection — done
-6. Correct TOWNHALL-DOCS.md — done
-7. Verify — done
+## Done
+1. `badges` + `user_badges` tables, RLS, `active_user_badges` view — done
+2. `grant_badge` / `revoke_badge` RPCs (admin-only, granted_by from auth.uid()) — done
+3. `notify_on_badge_grant` trigger — done, verified firing
+4. `profiles.featured_badge_id` + `set_featured_badge` RPC + BEFORE UPDATE integrity trigger — done
+5. Admin: 5th "Recognition Badges" tab (catalog CRUD) + award/revoke modal on Users rows — built, UNVERIFIED
+6. `UserName` / `BadgeChip` components; badge shelf on ProfileSection; badges in ProfileModal — done
+7. Featured badge joined via PROFILE_FIELDS so it appears on every surface at once — done
+8. Notification wiring (`badge_granted` -> profile tab, violet Trophy icon) — done
 
-## Found & fixed along the way (not in the original plan)
-- `purchase_perk` also trusted a **caller-supplied price** — any perk could be bought for 0¢.
-  Price now read from the catalog.
-- `purchases` had `UNIQUE(user_id, content_id)` left over from when it was the ownership table.
-  That made re-buying an item you had sold impossible (23505). Constraint dropped; it is now a
-  true append-only receipt log.
+## Found & fixed along the way
+- Adding `badges.created_by` created a SECOND FK between profiles and badges, making the bare
+  `badges(*)` embed ambiguous (300/PGRST201). This silently blanked the entire profile header
+  because fetchProfile swallowed the error. Fixed by naming the FK in PROFILE_FIELDS, and
+  fetchProfile now logs query errors instead of rendering blank.
+  Same trap as the marketplace buyer_id one — any 2nd FK between two tables breaks unqualified embeds.
+
+## NOT VERIFIED — needs admin credentials
+The admin badge UI (catalog tab + award/revoke modal) has never been exercised. Test User is an
+employee and promoting them to admin was blocked by the permission classifier (correctly — it is a
+privilege escalation). Test Employee is the admin but their password is unknown.
+To verify: log in as an admin, then Admin -> Recognition Badges (create/edit a badge) and
+Admin -> Employee Directory -> the award icon on a row (grant, then revoke).
 
 ## Last Verified State
-`npm run build` clean. Browser-verified against dev Supabase as Test User:
-- My Collection renders empty state, then grouped ("MOVIES (1)") after a purchase, with the
-  "LISTED" chip appearing once the item was listed at 400¢.
-- Re-buy after resale now succeeds (was 23505): balance 695 → 195, 2 receipt rows recorded.
-- Price is taken from the catalog, not the client.
-- Spoofing attempts against the OLD signatures (`p_user_id`, `sender_id`) both return
-  PGRST202 404 — the vulnerable overloads no longer exist.
+`npm run build` clean. Browser-verified as Test User (employee):
+- grant_badge correctly rejected for a non-admin
+- direct PATCH of profiles.featured_badge_id to an unearned badge REJECTED by the trigger
+- two seeded grants produced two `badge_granted` notifications naming the granter
+- badge shelf renders both badges; featuring one persisted to the DB
+- featured badge shows beside the name in the feed AND survives "Load More"
+  (11 stars across 20 posts — the regression the select-constant hoist prevents)
+- notification renders violet bubble + Trophy icon
 
-## Next (Phase 3 — badges)
-Separate `badges` + `user_badges` tables, `grant_badge`/`revoke_badge` RPCs, `notify_on_badge_grant`
-trigger, admin 5th tab + grant/revoke modal, badge shelf on profile, then `profiles.featured_badge_id`
-with a BEFORE UPDATE trigger (profiles has a permissive self-update policy, so the RPC alone cannot
-prevent featuring a badge you were never granted). Full plan:
-~/.claude/plans/the-next-thing-we-valiant-popcorn.md
+## Next (Phase 4 — sticker reactions)
+Enum migration A alone ('sticker'), then content_url DROP NOT NULL, then guard notify_on_new_perk.
+Then post_reactions + react_to_post + get_post_reaction_summary, PostReactions.tsx, NewsFeed wiring,
+PostImageModal (TWO layout branches), and the Buy tab inside the picker.
+Full plan: ~/.claude/plans/the-next-thing-we-valiant-popcorn.md

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext } from "react";
-import { Profile, Post, Perk, Department, DepartmentMember, LedgerLog, Notification, Comment } from "@/types";
+import { Profile, Post, Perk, Department, DepartmentMember, LedgerLog, Notification, Comment, UserBadge } from "@/types";
 import type { User } from "@supabase/supabase-js";
 
 export type ActiveTab = 'feed' | 'profile' | 'departments' | 'saved_posts' | 'my_articles' | 'feed_recent' | 'feed_popular' | 'feed_discover' | 'wallet';
@@ -109,6 +109,8 @@ export interface DashboardContextValue {
   isBuyingItem: string | null;
   handleBuyExchangeItem: (item: any) => Promise<void>;
   myInventory: any[];
+  myBadges: UserBadge[];
+  handleSetFeaturedBadge: (badgeId: string | null) => Promise<void>;
 
   // Departments
   departments: Department[];

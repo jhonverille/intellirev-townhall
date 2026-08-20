@@ -30,12 +30,12 @@ import { ProfileModal } from "@/components/modals/ProfileModal";
 import { SendCoinsModal } from "@/components/modals/SendCoinsModal";
 import { ListExchangeItemModal } from "@/components/modals/ListExchangeItemModal";
 import { PostImageModal } from "@/components/modals/PostImageModal";
-import { Profile, Post, Perk, Department, DepartmentMember, LedgerLog, Notification, Comment } from "@/types";
+import { Profile, Post, Perk, Department, DepartmentMember, LedgerLog, Notification, Comment, UserBadge } from "@/types";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
 import { contentTypeIcon } from "@/lib/contentType";
 import {
   POST_SELECT, POST_SELECT_BASIC, COMMENT_SELECT, CONNECTION_SELECT,
-  MARKETPLACE_SELECT, MARKETPLACE_SELECT_BASIC, INVENTORY_SELECT,
+  MARKETPLACE_SELECT, MARKETPLACE_SELECT_BASIC, INVENTORY_SELECT, PROFILE_FIELDS,
 } from "@/lib/queries";
 
 const TOP_EARNERS = [
@@ -57,6 +57,7 @@ export default function Dashboard() {
   const [perks, setPerks] = useState<Perk[]>([]);
   const [exchangeItems, setExchangeItems] = useState<any[]>([]);
   const [myInventory, setMyInventory] = useState<any[]>([]);
+  const [myBadges, setMyBadges] = useState<UserBadge[]>([]);
   const [purchases, setPurchases] = useState<string[]>([]);
   const [transactions, setTransactions] = useState<LedgerLog[]>([]);
   const [newPostContent, setNewPostContent] = useState("");
@@ -207,6 +208,15 @@ export default function Dashboard() {
         setPurchases(inventoryData.map((i: any) => i.content_id));
       }
 
+      // Badges held. Revocation is soft, so revoked grants must be filtered out.
+      const { data: badgesData } = await supabase
+        .from("user_badges")
+        .select("*, badge:badges(*)")
+        .eq("user_id", uid)
+        .is("revoked_at", null)
+        .order("granted_at", { ascending: false });
+      if (badgesData) setMyBadges(badgesData as UserBadge[]);
+
       const { data: ledgerData } = await supabase.from("ledger").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(5);
       if (ledgerData) setTransactions(ledgerData as LedgerLog[]);
 
@@ -221,7 +231,7 @@ export default function Dashboard() {
         setPendingRequests(networkData.filter((n: any) => n.status === "pending" && n.recipient_id === uid));
         setMyConnections(networkData.filter((n: any) => n.status === "accepted"));
         const connectedIds = networkData.map((n: any) => n.requester_id === uid ? n.recipient_id : n.requester_id);
-        const { data: allUsers } = await supabase.from("profiles").select("*").neq("id", uid).eq("is_active", true);
+        const { data: allUsers } = await supabase.from("profiles").select(PROFILE_FIELDS).neq("id", uid).eq("is_active", true);
         if (allUsers) setColleagues(allUsers.filter((u: any) => !connectedIds.includes(u.id)).slice(0, 3));
       }
     };
@@ -259,7 +269,7 @@ export default function Dashboard() {
       setIsSearching(true); setIsSearchOpen(true);
       try {
         const [profRes, postRes, perkRes, mktRes] = await Promise.all([
-          supabase.from("profiles").select("*").or(`full_name.ilike.%${searchQuery}%,job_title.ilike.%${searchQuery}%,department.ilike.%${searchQuery}%,location.ilike.%${searchQuery}%`).limit(5),
+          supabase.from("profiles").select(PROFILE_FIELDS).or(`full_name.ilike.%${searchQuery}%,job_title.ilike.%${searchQuery}%,department.ilike.%${searchQuery}%,location.ilike.%${searchQuery}%`).limit(5),
           supabase.from("posts").select(POST_SELECT_BASIC).ilike("content", `%${searchQuery}%`).limit(3),
           supabase.from("internal_content").select("*").ilike("title", `%${searchQuery}%`).limit(3),
           supabase.from("marketplace_items").select(MARKETPLACE_SELECT_BASIC).ilike("name", `%${searchQuery}%`).limit(3),
@@ -271,7 +281,10 @@ export default function Dashboard() {
   }, [searchQuery]);
 
   const fetchProfile = async (userId: string) => {
-    const { data } = await supabase.from("profiles").select("*").eq("id", userId).single();
+    const { data, error } = await supabase.from("profiles").select(PROFILE_FIELDS).eq("id", userId).single();
+    // Without this the whole profile header silently renders blank on a query error,
+    // which looks like "no data" rather than "the query is broken".
+    if (error) console.error("Failed to load profile:", error.message);
     if (data) {
       setProfile(data as Profile);
       setBalance(data.balance || 0);
@@ -356,6 +369,13 @@ export default function Dashboard() {
     const { error } = await supabase.from("profiles").update({ ...profileForm }).eq("id", user!.id);
     if (error) { alert("Failed to update profile: " + error.message); }
     else { alert("Profile updated successfully!"); setIsEditingProfile(false); fetchProfile(user!.id); }
+  };
+
+  /** Pick which badge shows next to your name everywhere. Pass null to clear it. */
+  const handleSetFeaturedBadge = async (badgeId: string | null) => {
+    const { error } = await supabase.rpc("set_featured_badge", { p_badge_id: badgeId });
+    if (error) { alert(`Failed to update featured badge: ${error.message}`); return; }
+    await fetchProfile(user!.id);
   };
 
   const handleAvatarUpload = async (file: File) => {
@@ -689,6 +709,9 @@ export default function Dashboard() {
       case "dept_accepted":
         setActiveTab("departments");
         break;
+      case "badge_granted":
+        setActiveTab("profile");
+        break;
       default:
         setActiveTab("feed");
     }
@@ -753,6 +776,7 @@ export default function Dashboard() {
     allTransactions, allUsers, isSendCoinsModalOpen, setIsSendCoinsModalOpen, handleSendCoins,
     isListExchangeItemModalOpen, setIsListExchangeItemModalOpen, handleListInventoryItem,
     isBuyingItem, handleBuyExchangeItem, myInventory,
+    myBadges, handleSetFeaturedBadge,
     departments, myMembership, setMyMembership, myPendingDeptRequest, setMyPendingDeptRequest,
     selectedDept, setSelectedDept, deptMembers, isDeptLoading,
     handleOpenDept, handleJoinRequest, handleLeaveDept, handleApproveMember, handleRemoveMember,
@@ -859,13 +883,14 @@ export default function Dashboard() {
                         onClick={() => n.type !== "connection_request" && handleNotificationClick(n)}
                         className={`p-4 border-b border-slate-50 flex gap-3 transition-colors ${n.type !== "connection_request" ? "hover:bg-slate-50 cursor-pointer" : ""} ${!n.is_read ? "bg-primary-50/30" : ""}`}
                       >
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${n.type === "connection_request" ? "bg-blue-100 text-blue-600" : n.type === "connection_accepted" ? "bg-emerald-100 text-emerald-600" : n.type === "post_like" ? "bg-rose-100 text-rose-600" : n.type === "dept_request" ? "bg-indigo-100 text-indigo-600" : n.type === "dept_accepted" ? "bg-teal-100 text-teal-600" : "bg-amber-100 text-amber-600"}`}>
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${n.type === "connection_request" ? "bg-blue-100 text-blue-600" : n.type === "connection_accepted" ? "bg-emerald-100 text-emerald-600" : n.type === "post_like" ? "bg-rose-100 text-rose-600" : n.type === "dept_request" ? "bg-indigo-100 text-indigo-600" : n.type === "dept_accepted" ? "bg-teal-100 text-teal-600" : n.type === "badge_granted" ? "bg-violet-100 text-violet-600" : "bg-amber-100 text-amber-600"}`}>
                           {n.type === "connection_request" && <UserPlus className="w-4 h-4" />}
                           {n.type === "connection_accepted" && <Check className="w-4 h-4" />}
                           {n.type === "post_like" && <ThumbsUp className="w-4 h-4" />}
                           {n.type === "new_perk" && <Award className="w-4 h-4" />}
                           {n.type === "dept_request" && <Building2 className="w-4 h-4" />}
                           {n.type === "dept_accepted" && <UserCheck className="w-4 h-4" />}
+                          {n.type === "badge_granted" && <Trophy className="w-4 h-4" />}
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-xs text-slate-700 leading-snug">{n.message}</p>

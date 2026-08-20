@@ -4,6 +4,7 @@ import React, { useRef, useState, useMemo } from "react";
 import { useDashboard } from "@/context/DashboardContext";
 import { User, MapPin, Users, Camera, Loader2, Package } from "lucide-react";
 import { contentTypeIcon, contentTypeLabel, CONTENT_TYPES } from "@/lib/contentType";
+import { BadgeChip } from "@/components/UserName";
 
 export function ProfileSection() {
   const {
@@ -19,6 +20,8 @@ export function ProfileSection() {
     setSelectedProfile,
     myInventory,
     exchangeItems,
+    myBadges,
+    handleSetFeaturedBadge,
   } = useDashboard();
 
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -95,6 +98,35 @@ export function ProfileSection() {
               {profile?.job_title || profile?.role}
               {profile?.department && <span className="ml-2 text-slate-400">• {profile.department}</span>}
             </p>
+
+            {/* Badge shelf — click one to feature it next to your name everywhere */}
+            {myBadges.length > 0 && (
+              <div className="mt-3">
+                <div className="flex flex-wrap gap-1.5 justify-center sm:justify-start">
+                  {myBadges.map((ub) =>
+                    ub.badge ? (
+                      <BadgeChip
+                        key={ub.id}
+                        badge={ub.badge}
+                        size="md"
+                        reason={ub.reason}
+                        isFeatured={profile?.featured_badge_id === ub.badge_id}
+                        onClick={() =>
+                          handleSetFeaturedBadge(
+                            profile?.featured_badge_id === ub.badge_id ? null : ub.badge_id
+                          )
+                        }
+                      />
+                    ) : null
+                  )}
+                </div>
+                <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-1.5">
+                  {profile?.featured_badge_id
+                    ? "Tap the highlighted badge to stop showing it beside your name"
+                    : "Tap a badge to show it beside your name everywhere"}
+                </p>
+              </div>
+            )}
           </div>
           <button
             onClick={() => (isEditingProfile ? handleUpdateProfile() : setIsEditingProfile(true))}

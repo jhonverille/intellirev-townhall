@@ -1,6 +1,12 @@
 # TOWNHALL — Full Reference Documentation
 
 > Generated: 2026-07-01  
+> Latest: Recognition badges — admin-granted, never tradeable, with one badge featurable beside your
+> name across the app. See §4.6 (`badges`, `user_badges`) and §4.7 (`grant_badge`, `revoke_badge`,
+> `set_featured_badge`). `profiles.featured_badge_id` is protected by a BEFORE UPDATE trigger, not just
+> the RPC, because `profiles` carries a permissive self-update policy — without it any user could
+> PATCH themselves a badge they were never awarded.
+>
 > Last Updated: 2026-08-20 — All 22 known issues resolved (Priority 1, 2, and 3 complete). Employee Exchange reworked from free-text listings into an inventory-backed resale market: added `user_inventory`, a `transferable` flag for non-tradeable recognition items, and a 10% resale burn as a coin sink. **Security: all coin-moving RPCs now derive the acting user from `auth.uid()` — they previously accepted it as a parameter, allowing any user to spend another's balance (see §4.7).** Added a My Collection view, shared query/content-type helpers (§4.5), and corrected the `Notification` interface, which declared four columns that do not exist. See §4.6 and §4.7.  
 > Scope: Complete codebase audit, architecture reference, component guide, known issues, and work roadmap.
 
@@ -204,6 +210,12 @@ src/app/page.tsx (Dashboard)
 | `src/lib/queries.ts` | — | **Shared select strings.** Every embedded profile composes `PROFILE_FIELDS`, so adding a joined field to authors/commenters/peers is a one-line change here. |
 | `src/lib/contentType.tsx` | — | **Catalog-type presentation** (`contentTypeIcon`, `contentTypeLabel`, `contentTypeAction`). |
 
+- **Embedding `badges` from `profiles` must name the FK.** There are two relationships between the
+  tables (`profiles.featured_badge_id -> badges.id` and `badges.created_by -> profiles.id`), so a bare
+  `badges(*)` returns 300/`PGRST201`. `PROFILE_FIELDS` uses
+  `featured_badge:badges!profiles_featured_badge_id_fkey(*)`. The same trap already bit
+  `marketplace_items` once `buyer_id` was added — **any second FK between two tables breaks every
+  unqualified embed between them.**
 - **Never inline a select string with an embedded profile.** Use the constants in `src/lib/queries.ts`.
   These were previously copy-pasted across ~16 call sites — the post select alone appeared 9 times,
   including all four `loadMorePosts` branches. Missing one when adding a joined field produces a
@@ -229,6 +241,8 @@ src/app/page.tsx (Dashboard)
 | `internal_content` | Catalog of ownable items (title, description, price, content_type, thumbnail_url, content_url, `transferable`) — maps to `Perk` type. `transferable = false` marks recognition items (badges) that may never be listed for resale. |
 | `purchases` | Append-only **receipt log** (user_id, content_id, amount_paid, created_at). Not an ownership table — it once was, and carried `UNIQUE(user_id, content_id)`, but that constraint made it impossible to re-buy an item you had sold, so it was dropped. Multiple rows per user+item are expected and correct. |
 | `ledger` | Coin transaction log (user_id, amount, transaction_type, description) |
+| `badges` | Recognition badge catalog (name, description, icon emoji, color, tier, is_active). Admin-managed. **Never purchasable or tradeable** — deliberately kept out of `internal_content` so it can never enter the shop or the resale market. |
+| `user_badges` | Badge awards (badge_id, user_id, granted_by, reason, granted_at, revoked_at, revoked_by). Written **only** by the `grant_badge`/`revoke_badge` RPCs — SELECT-only RLS, no write policies, mirroring `user_inventory`. Revocation is **soft**, so every read must filter `revoked_at is null`; read from the `active_user_badges` view to make that hard to forget. Partial unique index allows one *active* grant per (user, badge). |
 | `user_inventory` | **Current ownership** (user_id, content_id, acquired_at, acquired_from). Unique on (user_id, content_id) — you cannot own two of the same item. This is the source of truth for what a user owns; `purchases` is only a receipt log and does **not** reflect items given up in a resale. |
 | `marketplace_items` | Employee Exchange listings — a resale of something the seller owns. `content_id` FKs to `internal_content`; name/description/image are denormalized copies taken at listing time. Also: price, status (available/sold/hidden), seller_id, buyer_id. |
 | `departments` | Org departments (name, description, color, head_id, is_active) |
@@ -249,6 +263,9 @@ src/app/page.tsx (Dashboard)
 | `list_inventory_item(p_content_id, p_price)` | List an owned item for resale. Rejects if the seller doesn't own it, if the item is `transferable = false`, or if they already have it listed. Returns the new listing id. |
 | `purchase_marketplace_item(p_item_id)` | Buy from another employee (secondary market). Transfers the `user_inventory` row from seller to buyer, marks the listing `sold`, and voids the seller's other active listings of it. Rejects self-purchase, buying what you already own, and a seller who no longer owns the item. |
 | `transfer_coins(p_recipient_id, p_amount, p_note)` | Peer-to-peer coin gift, no item involved. |
+| `grant_badge(p_badge_id, p_user_id, p_reason)` | Award a badge. Verifies the caller is an admin; `granted_by` comes from `auth.uid()`, never a parameter — that is what makes a grant unforgeable. Rejects duplicates of an active grant. |
+| `revoke_badge(p_user_badge_id)` | Soft-revoke a grant (admin only) and clear it from the recipient's featured badge if set. |
+| `set_featured_badge(p_badge_id)` | Choose which of your badges shows beside your name. `null` clears it. |
 
 > **Every one of these derives the acting user from `auth.uid()` internally and takes no actor
 > parameter.** They previously accepted the actor as an argument, and because they are
@@ -542,6 +559,7 @@ const PERKS_PAGE_SIZE = 4;  // perks per page
 | `users` | Employee Directory | Full user table with search input (⚠️ search is unhooked — see Issue #7), edit modal (name, role, balance, active status), department transfer modal |
 | `departments` | Departments | Create department form (name, description, color, head), department list with edit/deactivate buttons |
 | `perks` | Office Perks Management | Add perk form (title, price, type, thumbnail URL), current inventory grid |
+| `badges` | Recognition Badges | Create/edit the badge catalog (name, description, emoji icon, color, tier, active). Awarding happens from the Users tab, not here. |
 | `nav` | Navigation Elements | Feature flag toggles grouped by category (main/explore/advertising) — ✅ now correctly inside `<main>` grid (Issue #8 fixed) |
 
 **Handlers:**
@@ -551,6 +569,8 @@ const PERKS_PAGE_SIZE = 4;  // perks per page
 | `handleUpdateUser` | Updates name, role, balance, is_active on `profiles` |
 | `handleCreatePerk` | Inserts into `internal_content` |
 | `handleUpdatePerk` | Updates title, description, price, content_type, thumbnail_url, content_url on an existing perk (Edit Perk modal) |
+| `handleCreateBadge` / `handleUpdateBadge` | Badge catalog CRUD — direct table writes, guarded by the admin RLS policy on `badges` |
+| `handleGrantBadge` / `handleRevokeBadge` | Award or revoke via RPC. **Unlike `handleTransferUser`, granting is ADDITIVE** — it must never copy that handler's blanket `delete().eq("user_id", …)`, which would wipe every badge the employee holds |
 | `handleCreateDept` | Inserts into `departments`, upserts head into `department_members` |
 | `handleUpdateDept` | Updates dept fields, reassigns head role in `department_members` |
 | `handleDeleteDept` | Sets `is_active = false` on department (soft delete) |
@@ -615,14 +635,16 @@ Sections are rendered in `<main>` conditional on `activeTab`. They receive all d
 **Sections:**
 1. Profile header — gradient cover, avatar initial, name, title, department, Edit/Save button
 2. Personal details grid — Full Name, Job Title, Department, Location, Skills (tags), Interests (tags), Bio
-3. **My Collection** — everything in `myInventory`, grouped by `content_type` in a stable order.
+3. **Badge shelf** — under the name. Every badge held is a chip; tapping one features it beside your
+   name everywhere (tapping the featured one clears it). Backed by `set_featured_badge`.
+4. **My Collection** — everything in `myInventory`, grouped by `content_type` in a stable order.
    Shows a "2nd hand" chip when `acquired_from` is set and a "Listed" chip when the item is currently
    up for sale on the Exchange (cross-referenced against `exchangeItems`, since listing does not
    remove an item from your inventory — only a completed sale does).
    **Cards key on `content_id`, not `id`:** the optimistic patches in `handlePurchase` and
    `handleBuyExchangeItem` push rows that have no `id` yet, so keying on `id` yields
    `key={undefined}` for anything bought in the current session.
-4. Connections grid — lists all accepted connections, clicking opens `ProfileModal`
+5. Connections grid — lists all accepted connections, clicking opens `ProfileModal`
 
 **Edit mode:** Toggled by `isEditingProfile`. All fields switch to `<input>` elements bound to `profileForm` state. Saving calls `handleUpdateProfile()`.
 
