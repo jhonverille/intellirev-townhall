@@ -86,8 +86,10 @@ export function StickerPicker({ postId, compact = false }: { postId: string; com
       {open && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+          {/* Always opens upward: both call sites sit in a bottom action bar, so a downward
+              popover runs off the viewport with nothing scrollable to recover it. */}
           <div className={`absolute z-20 w-72 bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden animate-in fade-in zoom-in-95 duration-100 ${
-            compact ? "left-0 top-8" : "left-1/2 -translate-x-1/2 bottom-12"
+            compact ? "left-0 bottom-8" : "left-1/2 -translate-x-1/2 bottom-12"
           }`}>
             <div className="flex border-b border-slate-100">
               <button

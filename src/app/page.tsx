@@ -455,8 +455,11 @@ export default function Dashboard() {
     try {
       const { error } = await supabase.rpc("purchase_perk", { p_perk_id: perk.id });
       if (error) throw error;
-      setBalance(balance - perk.price);
-      setPurchases([...purchases, perk.id]);
+      // Functional updates: the reaction picker's Shop tab stays open across purchases, so two
+      // quick buys would otherwise both read the same pre-purchase closure values and the second
+      // would overwrite the first's balance deduction.
+      setBalance((prev) => prev - perk.price);
+      setPurchases((prev) => [...prev, perk.id]);
       setMyInventory((prev) => [...prev, { content_id: perk.id, user_id: user!.id, content: perk }]);
       alert(`Successfully unlocked ${perk.title}! Enjoy.`);
     } catch (err: any) { alert(`Purchase failed: ${err.message}`); } finally { setIsPurchasing(null); }

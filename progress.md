@@ -1,5 +1,30 @@
 ## Current Task
-Phase 4 (sticker reactions) — COMPLETE and verified end-to-end.
+Bug-fix pass — COMPLETE. Three fixes, all verified. See "Bug fixes" below.
+
+## Bug fixes (this pass)
+1. **department_members RLS infinite recursion (42P17)** — THE BIG ONE, pre-existing since before
+   this rewrite. "Heads can manage members" was FOR ALL with a USING clause selecting from
+   department_members, from inside a policy ON department_members → every read of the table
+   returned 500. This silently broke myMembership / myPendingDeptRequest / fetchDeptMembers for the
+   entire life of the app. Fixed with is_department_head() SECURITY DEFINER helper + scoping the
+   policy to UPDATE/DELETE. Verified: queries went 500 -> 200, and a full join flow now works
+   (department detail loads, "Request to Join" creates a pending row, UI shows "⏳ Pending approval").
+   This was the source of the mystery 500s visible in console since the very first session.
+2. **Sticker picker popover rendered off-screen in PostImageModal** — the `compact` variant opened
+   downward (`top-8`) from a bottom action bar, so it ran past the viewport (bottom 756 vs 720) with
+   no scrollable ancestor to recover it; with a full sticker grid the Shop tab and buy buttons would
+   be unreachable. Now opens upward. Verified fully in-viewport on both tabs.
+3. **handlePurchase stale-closure** — setBalance/setPurchases read closure values while
+   setMyInventory (same function) used the functional form. The new Shop tab keeps the popover open
+   across purchases, making rapid successive buys likely, where the second would overwrite the
+   first's deduction. Now all three use functional updates. Verified UI ¢140 == DB ¢140 after a buy.
+
+## Still unexplained
+One lone 400 remains on initial load (down from ~6 errors). All 20 load-time queries replayed
+return 200, so it is not a data-layer failure — likely Supabase auth-refresh or realtime
+negotiation. Not identified; the browser network tool only captures same-origin requests.
+
+## Previously: Phase 4 (sticker reactions) — COMPLETE and verified end-to-end.
 
 ## Done
 1. Migration A (alone): content_type enum + 'sticker' — done
