@@ -19,11 +19,30 @@ img alt/title=":clap:". Edge cases hold — "standup at 10:30 re: the :notastick
 :clap: works" kept 10:30, kept "re:", kept the unknown :notasticker: as literal text, and
 replaced only the real :clap:. No text corruption.
 
-## Open decision (flagged, not enforced)
-Typing a shortcode is NOT ownership-gated — anyone can type :fire: even without owning it, and it
-renders. Only the insert-picker is filtered to owned stickers. Hard-gating text would need
-server-side content validation on insert. Reactions ARE gated (react_to_post checks inventory).
-Worth deciding whether free typing undermines buying stickers.
+## Ownership enforcement — RESOLVED, now enforced server-side
+enforce_sticker_ownership() trigger on posts + post_comments (BEFORE INSERT/UPDATE). Typing
+:fire: requires owning Fire. In the DB, not the client, because PostgREST makes a client check
+bypassable — same class as the earlier RPC actor-spoofing hole.
+
+Key subtlety: a share copies the ORIGINAL post's content verbatim, so validating `content` on a
+share would block you from sharing a post whose author used a sticker you don't own. The trigger
+validates share_comment only when shared_post_id is set, and content otherwise.
+
+Verified all six cases at the DB level:
+  1. non-owner INSERT with :fire:        -> rejected
+  2. owner INSERT with :fire:            -> allowed
+  3. "10:30", "re:", ":notasticker:"     -> allowed (plain colons/unknown codes untouched)
+  4. non-owner SHARES a post containing :fire: -> allowed (didn't author it)
+  5. non-owner puts :clap: in own share_comment -> rejected
+  6. non-owner EDITS :fire: into an existing post -> rejected
+Error text: "You do not own :clap:, :fire: — buy it from the sticker shop to use it."
+Also verified in the real UI that an owner posting :fire: still works (no false positive).
+
+Rendering stays NOT ownership-gated on purpose: legitimately-posted stickers keep rendering for
+everyone even if the author later sells them, matching the reaction "historical event" principle.
+
+Fixed in passing: handleCreatePost discarded its `error` entirely, so a rejected post silently
+vanished with no feedback. It now surfaces the message.
 
 ## Previously: Sticker art upload (Slack-style animated custom emoji) — COMPLETE and verified.
 

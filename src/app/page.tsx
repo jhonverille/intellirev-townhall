@@ -443,7 +443,10 @@ export default function Dashboard() {
         imageUrl = publicUrlData.publicUrl;
       }
     }
-    const { data } = await supabase.from("posts").insert({ author_id: user!.id, content: newPostContent, image_url: imageUrl }).select(POST_SELECT_BASIC).single();
+    const { data, error } = await supabase.from("posts").insert({ author_id: user!.id, content: newPostContent, image_url: imageUrl }).select(POST_SELECT_BASIC).single();
+    // Previously the error was discarded, so a rejected post just silently failed to appear.
+    // The sticker-ownership trigger makes that a reachable, user-correctable case.
+    if (error) { alert(error.message); setIsPosting(false); return; }
     if (data) { setPosts([data as Post, ...posts]); setNewPostContent(""); setNewPostImage(null); }
     setIsPosting(false);
   };
