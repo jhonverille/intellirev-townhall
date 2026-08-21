@@ -84,6 +84,7 @@ export interface Perk {
   content_type: ContentType;
   thumbnail_url?: string;
   content_url?: string;   // streaming / redirect URL; optional — may not exist for all perks
+  shortcode?: string | null;  // stickers only: the :name: used to type it inline
   transferable?: boolean; // false = recognition item, may never be listed for resale
   created_at: string;
 }

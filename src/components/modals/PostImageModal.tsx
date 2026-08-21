@@ -6,6 +6,7 @@ import { X, ThumbsUp, MessageCircle, Share2, Send } from "lucide-react";
 import { Comment } from "@/types";
 import { UserName } from "@/components/UserName";
 import { PostReactionBar, StickerPicker } from "@/components/PostReactions";
+import { StickerText } from "@/components/StickerText";
 
 export function PostImageModal() {
   const {
@@ -78,7 +79,7 @@ export function PostImageModal() {
           <div className="flex-1 overflow-y-auto overflow-x-hidden custom-scrollbar">
             {/* Post Content */}
             <div className="px-5 py-5 border-b border-slate-50">
-              <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap break-words">{viewImagePost.content}</p>
+              <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap break-words"><StickerText text={viewImagePost.content} /></p>
             </div>
 
             {/* Comments List */}
@@ -110,7 +111,7 @@ export function PostImageModal() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-slate-800"><UserName profile={comment.user} badgeSize="xs" /></p>
-                      <p className="text-xs text-slate-600 mt-0.5 leading-relaxed break-words">{comment.content}</p>
+                      <p className="text-xs text-slate-600 mt-0.5 leading-relaxed break-words"><StickerText text={comment.content} size="sm" /></p>
                       <div className="flex items-center gap-3 mt-1.5 text-[10px] font-bold text-slate-500">
                         <span className="text-slate-400 font-normal">
                           {new Date(comment.created_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).replace(',', '')}
@@ -139,7 +140,7 @@ export function PostImageModal() {
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="text-[10px] font-bold text-slate-800"><UserName profile={reply.user} badgeSize="xs" /></p>
-                            <p className="text-xs text-slate-600 mt-0.5 leading-relaxed break-words">{reply.content}</p>
+                            <p className="text-xs text-slate-600 mt-0.5 leading-relaxed break-words"><StickerText text={reply.content} size="sm" /></p>
                             <div className="flex items-center gap-3 mt-1.5 text-[10px] font-bold text-slate-500">
                               <span className="text-slate-400 font-normal">
                                 {new Date(reply.created_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).replace(',', '')}
@@ -299,7 +300,7 @@ export function PostImageModal() {
         <div className="flex-1 overflow-y-auto overflow-x-hidden custom-scrollbar">
           {/* Post Content */}
           <div className="px-5 py-4 border-b border-slate-50">
-            <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap break-words">{viewImagePost.content}</p>
+            <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap break-words"><StickerText text={viewImagePost.content} /></p>
           </div>
 
           {/* Comments List */}
@@ -331,7 +332,7 @@ export function PostImageModal() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-bold text-slate-800"><UserName profile={comment.user} badgeSize="xs" /></p>
-                    <p className="text-xs text-slate-600 mt-0.5 leading-relaxed break-words">{comment.content}</p>
+                    <p className="text-xs text-slate-600 mt-0.5 leading-relaxed break-words"><StickerText text={comment.content} size="sm" /></p>
                     <div className="flex items-center gap-3 mt-1.5 text-[10px] font-bold text-slate-500">
                       <span className="text-slate-400 font-normal">
                         {new Date(comment.created_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).replace(',', '')}
@@ -360,7 +361,7 @@ export function PostImageModal() {
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-[10px] font-bold text-slate-800"><UserName profile={reply.user} badgeSize="xs" /></p>
-                          <p className="text-xs text-slate-600 mt-0.5 leading-relaxed break-words">{reply.content}</p>
+                          <p className="text-xs text-slate-600 mt-0.5 leading-relaxed break-words"><StickerText text={reply.content} size="sm" /></p>
                           <div className="flex items-center gap-3 mt-1.5 text-[10px] font-bold text-slate-500">
                             <span className="text-slate-400 font-normal">
                               {new Date(reply.created_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).replace(',', '')}

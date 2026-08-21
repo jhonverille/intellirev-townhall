@@ -9,6 +9,7 @@ import {
 import { Post, Comment } from "@/types";
 import { UserName } from "@/components/UserName";
 import { PostReactionBar, StickerPicker } from "@/components/PostReactions";
+import { StickerText, appendShortcode } from "@/components/StickerText";
 
 export function NewsFeed() {
   const {
@@ -130,6 +131,11 @@ export function NewsFeed() {
             {newPostImage && (
               <button onClick={() => setNewPostImage(null)} className="text-xs text-red-500 hover:underline">Remove</button>
             )}
+            <StickerPicker
+              compact
+              align="left"
+              onInsert={(code) => setNewPostContent(appendShortcode(newPostContent, code))}
+            />
           </div>
           <button
             onClick={handleCreatePost}
@@ -189,7 +195,7 @@ export function NewsFeed() {
                         {new Date(post.created_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
                       </p>
                       {post.share_comment && (
-                        <p className="text-sm text-slate-600 mt-2 leading-relaxed">{post.share_comment}</p>
+                        <p className="text-sm text-slate-600 mt-2 leading-relaxed"><StickerText text={post.share_comment} /></p>
                       )}
                     </div>
                   </div>
@@ -281,7 +287,7 @@ export function NewsFeed() {
                         </div>
                       </div>
                       <div className="px-5 pb-4 text-sm text-slate-700 leading-relaxed">
-                        <p className={expandedPosts.has(sharedData.id) ? "" : "line-clamp-4"}>{sharedData.content}</p>
+                        <p className={expandedPosts.has(sharedData.id) ? "" : "line-clamp-4"}><StickerText text={sharedData.content} /></p>
                         {!expandedPosts.has(sharedData.id) && (sharedData.content?.length || 0) > 200 && (
                           <button
                             onClick={() => setExpandedPosts(new Set([...Array.from(expandedPosts), sharedData.id]))}
@@ -345,7 +351,7 @@ export function NewsFeed() {
                   ) : (
                     /* Normal read mode */
                     <>
-                      <p className={expandedPosts.has(post.id) ? "" : "line-clamp-6"}>{post.content}</p>
+                      <p className={expandedPosts.has(post.id) ? "" : "line-clamp-6"}><StickerText text={post.content} /></p>
                       {!expandedPosts.has(post.id) && (post.content?.length || 0) > 300 && (
                         <button
                           onClick={() => setExpandedPosts(new Set([...Array.from(expandedPosts), post.id]))}
@@ -432,7 +438,7 @@ export function NewsFeed() {
                           <div className="flex-1">
                             <div className="bg-white rounded-2xl px-4 py-2.5 shadow-sm border border-slate-100 inline-block min-w-[200px]">
                               <p className="text-xs font-bold text-slate-800"><UserName profile={comment.user} badgeSize="xs" /></p>
-                              <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{comment.content}</p>
+                              <p className="text-xs text-slate-600 mt-0.5 leading-relaxed"><StickerText text={comment.content} size="sm" /></p>
                             </div>
                             <div className="flex items-center gap-4 mt-1 ml-2 text-[10px] font-bold text-slate-500">
                               <button onClick={() => handleCommentLike(comment.id, post.id)} className={`hover:text-primary-600 transition-colors ${likedCommentIds.has(comment.id) ? "text-primary-600" : ""}`}>
@@ -461,7 +467,7 @@ export function NewsFeed() {
                                 <div className="flex-1">
                                   <div className="bg-white rounded-2xl px-3 py-2 shadow-sm border border-slate-100 inline-block min-w-[150px]">
                                     <p className="text-[10px] font-bold text-slate-800"><UserName profile={reply.user} badgeSize="xs" /></p>
-                                    <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{reply.content}</p>
+                                    <p className="text-xs text-slate-600 mt-0.5 leading-relaxed"><StickerText text={reply.content} size="sm" /></p>
                                   </div>
                                   <div className="flex items-center gap-4 mt-1 ml-2 text-[10px] font-bold text-slate-500">
                                     <button onClick={() => handleCommentLike(reply.id, post.id)} className={`hover:text-primary-600 transition-colors ${likedCommentIds.has(reply.id) ? "text-primary-600" : ""}`}>
@@ -525,11 +531,20 @@ export function NewsFeed() {
                       <input
                         type="text"
                         placeholder="Write a comment..."
-                        className="w-full bg-white border border-slate-200 rounded-full px-4 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary-500 pr-10 shadow-sm"
+                        className="w-full bg-white border border-slate-200 rounded-full px-4 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary-500 pr-16 shadow-sm"
                         value={commentInputs[post.id] || ""}
                         onChange={(e) => setCommentInputs((prev) => ({ ...prev, [post.id]: e.target.value }))}
                         onKeyDown={(e) => e.key === "Enter" && handlePostComment(post.id)}
                       />
+                      <div className="absolute right-9 top-1/2 -translate-y-1/2">
+                        <StickerPicker
+                          compact
+                          align="right"
+                          onInsert={(code) =>
+                            setCommentInputs((prev) => ({ ...prev, [post.id]: appendShortcode(prev[post.id] || "", code) }))
+                          }
+                        />
+                      </div>
                       <button
                         onClick={() => handlePostComment(post.id)}
                         className="absolute right-2 top-1/2 -translate-y-1/2 text-primary-600 hover:text-primary-800 transition-colors"

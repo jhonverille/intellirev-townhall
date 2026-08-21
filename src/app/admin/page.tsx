@@ -45,7 +45,7 @@ export default function AdminDashboard() {
 
   // Modals & Forms
   const [editingUser, setEditingUser] = useState<any>(null);
-  const [newPerk, setNewPerk] = useState({ title: '', description: '', price: 0, content_type: 'movie', thumbnail_url: '', content_url: '' });
+  const [newPerk, setNewPerk] = useState({ title: '', description: '', price: 0, content_type: 'movie', thumbnail_url: '', content_url: '', shortcode: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [editingPerk, setEditingPerk] = useState<any>(null);
   const [isUploadingArt, setIsUploadingArt] = useState(false);
@@ -247,6 +247,10 @@ export default function AdminDashboard() {
     setIsSubmitting(false);
   };
 
+  /** Mirrors the slugify_shortcode() SQL function so client and DB agree on the derived code. */
+  const slugifyShortcode = (s: string) =>
+    s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+
   /**
    * Uploads sticker art to the `stickers` bucket and returns its public URL.
    * Animated GIF/WebP/APNG are supported and need no special handling — they animate natively
@@ -276,15 +280,24 @@ export default function AdminDashboard() {
     e.preventDefault();
     setIsSubmitting(true);
 
+    // Stickers get a :shortcode: so they can be typed inline. Derive it from the title unless
+    // the admin typed one. Non-stickers store null so they never occupy the unique index.
+    const payload = {
+      ...newPerk,
+      shortcode: newPerk.content_type === 'sticker'
+        ? (slugifyShortcode(newPerk.shortcode || newPerk.title) || null)
+        : null,
+    };
+
     const { data, error } = await supabase
       .from("internal_content")
-      .insert([newPerk])
+      .insert([payload])
       .select()
       .single();
 
     if (data && !error) {
       setPerks([data, ...perks]);
-      setNewPerk({ title: '', description: '', price: 0, content_type: 'movie', thumbnail_url: '', content_url: '' });
+      setNewPerk({ title: '', description: '', price: 0, content_type: 'movie', thumbnail_url: '', content_url: '', shortcode: '' });
     }
     setIsSubmitting(false);
   };
@@ -301,6 +314,9 @@ export default function AdminDashboard() {
         price: editingPerk.price,
         content_type: editingPerk.content_type,
         thumbnail_url: editingPerk.thumbnail_url || null,
+        shortcode: editingPerk.content_type === 'sticker'
+          ? (slugifyShortcode(editingPerk.shortcode || editingPerk.title) || null)
+          : null,
         content_url: editingPerk.content_url || null,
       })
       .eq("id", editingPerk.id)
@@ -718,7 +734,13 @@ export default function AdminDashboard() {
                                           if (!f) return;
                                           setIsUploadingArt(true);
                                           const url = await uploadStickerArt(f);
-                                          if (url) setNewPerk(p => ({ ...p, thumbnail_url: url }));
+                                          if (url) setNewPerk(p => {
+                                             // Derive a Title from the filename when it's still blank,
+                                             // so "party-parrot.gif" becomes "Party Parrot" -> :party_parrot:
+                                             const base = f.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+                                             const title = p.title || base.replace(/\b\w/g, c => c.toUpperCase());
+                                             return { ...p, thumbnail_url: url, title };
+                                          });
                                           setIsUploadingArt(false);
                                           e.target.value = '';
                                        }}
@@ -732,6 +754,25 @@ export default function AdminDashboard() {
                               <p className="text-[10px] text-slate-400 mt-1.5 leading-relaxed">Animated GIFs work — they play wherever the sticker appears. Max 512KB; square art looks best.</p>
                            )}
                         </div>
+                        {newPerk.content_type === 'sticker' && (
+                        <div className="col-span-2">
+                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Shortcode <span className="text-slate-400 font-normal normal-case tracking-normal">(what people type in a comment)</span></label>
+                           <div className="flex items-center gap-2">
+                              <span className="text-slate-400 font-mono text-sm">:</span>
+                              <input
+                                 type="text"
+                                 placeholder={slugifyShortcode(newPerk.title) || 'party_parrot'}
+                                 className="flex-1 bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm font-mono"
+                                 value={newPerk.shortcode}
+                                 onChange={e => setNewPerk({ ...newPerk, shortcode: e.target.value })}
+                              />
+                              <span className="text-slate-400 font-mono text-sm">:</span>
+                           </div>
+                           <p className="text-[10px] text-slate-400 mt-1.5 leading-relaxed">
+                              Leave blank to derive it from the title automatically — &quot;{newPerk.title || 'Party Parrot'}&quot; becomes <span className="font-mono text-slate-500">:{slugifyShortcode(newPerk.shortcode || newPerk.title) || 'party_parrot'}:</span>
+                           </p>
+                        </div>
+                        )}
                         {newPerk.content_type !== 'sticker' && (
                         <div className="col-span-2">
                            <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Content URL <span className="text-slate-400 font-normal normal-case tracking-normal">(Watch / Play destination)</span></label>
@@ -1062,6 +1103,21 @@ export default function AdminDashboard() {
                               </label>
                            </div>
                            <p className="text-[10px] text-slate-400 mt-1.5 leading-relaxed">Animated GIFs work. Max 512KB.</p>
+                           <div className="mt-3">
+                              <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Shortcode</label>
+                              <div className="flex items-center gap-2">
+                                 <span className="text-slate-400 font-mono text-sm">:</span>
+                                 <input
+                                    type="text"
+                                    placeholder={slugifyShortcode(editingPerk.title) || 'party_parrot'}
+                                    className="flex-1 bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm font-mono"
+                                    value={editingPerk.shortcode || ''}
+                                    onChange={e => setEditingPerk({ ...editingPerk, shortcode: e.target.value })}
+                                 />
+                                 <span className="text-slate-400 font-mono text-sm">:</span>
+                              </div>
+                              <p className="text-[10px] text-slate-400 mt-1.5">Renders as <span className="font-mono text-slate-500">:{slugifyShortcode(editingPerk.shortcode || editingPerk.title) || 'party_parrot'}:</span> in posts and comments.</p>
+                           </div>
                         </>
                      ) : (
                         <input type="url" placeholder="https://..." className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingPerk.thumbnail_url || ''} onChange={e => setEditingPerk({...editingPerk, thumbnail_url: e.target.value})} />

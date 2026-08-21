@@ -5,6 +5,7 @@ import { useDashboard } from "@/context/DashboardContext";
 import { X, Share2, History } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { POST_SELECT } from "@/lib/queries";
+import { StickerText } from "@/components/StickerText";
 
 export function ShareModal() {
   const {
@@ -85,7 +86,7 @@ export function ShareModal() {
             </div>
             <p className="text-xs font-bold text-slate-700">{shareModalPost.author?.full_name}</p>
           </div>
-          <p className="text-sm text-slate-600 line-clamp-3 leading-relaxed">{shareModalPost.content}</p>
+          <p className="text-sm text-slate-600 line-clamp-3 leading-relaxed"><StickerText text={shareModalPost.content} /></p>
         </div>
 
         {/* Comment Field */}

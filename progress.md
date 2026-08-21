@@ -1,5 +1,31 @@
 ## Current Task
-Sticker art upload (Slack-style animated custom emoji) — COMPLETE and verified.
+Sticker shortcodes — type :name: in posts/comments, hover tooltips. COMPLETE and verified.
+
+## Shortcodes
+- `internal_content.shortcode` + `slugify_shortcode()` SQL fn + partial unique index on stickers.
+  Backfilled existing stickers from title (Fire -> fire, Clap -> clap).
+- Auto-derivation: uploading `party-parrot.gif` fills a blank Title with "Party Parrot" ->
+  `:party_parrot:`. Title and shortcode both overridable. Client mirrors the SQL slugify.
+- `StickerText` renders :shortcode: as art at ALL text sites (post content, share_comment,
+  shared-post content, comments, replies, ShareModal preview) — including BOTH PostImageModal
+  layout branches.
+- Picker gained an `onInsert` mode: a smile button in the post composer and every comment box
+  inserts `:code:` for stickers you own. `align` prop added so the popover doesn't clip.
+- Hover tooltips now read ":clap:  —  Clap" in the picker, and the shop tab lists the shortcode
+  under each name, so people learn they can type it.
+
+Verified in browser: typed "nice work :clap: shipping this" -> rendered with the GIF inline,
+img alt/title=":clap:". Edge cases hold — "standup at 10:30 re: the :notasticker: plan — but
+:clap: works" kept 10:30, kept "re:", kept the unknown :notasticker: as literal text, and
+replaced only the real :clap:. No text corruption.
+
+## Open decision (flagged, not enforced)
+Typing a shortcode is NOT ownership-gated — anyone can type :fire: even without owning it, and it
+renders. Only the insert-picker is filtered to owned stickers. Hard-gating text would need
+server-side content validation on insert. Reactions ARE gated (react_to_post checks inventory).
+Worth deciding whether free typing undermines buying stickers.
+
+## Previously: Sticker art upload (Slack-style animated custom emoji) — COMPLETE and verified.
 
 ## Sticker art upload
 Before: admins had to host art elsewhere and paste a URL. There was no upload, even though the app
