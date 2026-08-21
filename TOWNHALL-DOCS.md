@@ -1,7 +1,14 @@
 # TOWNHALL — Full Reference Documentation
 
 > Generated: 2026-07-01  
-> Latest: Recognition badges — admin-granted, never tradeable, with one badge featurable beside your
+> Latest: Sticker reactions — stickers are ownable/tradeable catalog items (`content_type = 'sticker'`)
+> used as a reaction vocabulary on posts via `react_to_post`/`get_post_reaction_summary`
+> (§4.6 `post_reactions`, §4.7). Bought from inside the reaction picker's own Shop tab, not the sidebar
+> Office Perks widget, which excludes stickers entirely. A reaction survives its sticker later being
+> resold — `sticker_title`/`sticker_url` are snapshotted at react time. See §6.4 "Shared components"
+> for `PostReactions.tsx`, and the `PostImageModal.tsx` entry for its two-layout-branch trap.
+>
+> Recognition badges — admin-granted, never tradeable, with one badge featurable beside your
 > name across the app. See §4.6 (`badges`, `user_badges`) and §4.7 (`grant_badge`, `revoke_badge`,
 > `set_featured_badge`). `profiles.featured_badge_id` is protected by a BEFORE UPDATE trigger, not just
 > the RPC, because `profiles` carries a permissive self-update policy — without it any user could
@@ -48,7 +55,7 @@
 
 | Feature | Description |
 |---|---|
-| Social Feed | Employees post updates, attach images, like, comment (with nested replies), share, and save posts |
+| Social Feed | Employees post updates, attach images, like, comment (with nested replies), share, save posts, and **react with owned stickers** |
 | Office Perks | Admin-curated movies and games purchasable with HR Coins |
 | Employee Exchange | Secondary market: employees resell internal digital items they own (a movie unlocked from Office Perks, cosmetics, etc.) to each other at their own price |
 | Departments | Hierarchical org units; employees request to join, department heads approve/reject |
@@ -238,7 +245,8 @@ src/app/page.tsx (Dashboard)
 | `post_saves` | User–post save join table |
 | `post_shares` | User–post share join table |
 | `comment_likes` | User–comment like join table |
-| `internal_content` | Catalog of ownable items (title, description, price, content_type, thumbnail_url, content_url, `transferable`) — maps to `Perk` type. `transferable = false` marks recognition items (badges) that may never be listed for resale. |
+| `internal_content` | Catalog of ownable items (title, description, price, `content_type` enum: `movie`\|`game`\|`sticker`, thumbnail_url, content_url, `transferable`) — maps to `Perk` type. `transferable = false` marks recognition items (badges) that may never be listed for resale. `content_url` is nullable — only movies/games use it as a Watch/Play destination; stickers have none. |
+| `post_reactions` | Sticker reactions on posts (user_id, post_id, content_id, `sticker_title`, `sticker_url`, created_at). `UNIQUE(user_id, post_id)` — one reaction per user per post; picking a different sticker replaces it. `sticker_title`/`sticker_url` are **snapshotted at react time** (same denormalize-at-write pattern as `marketplace_items`), so a reaction survives the sticker being resold later — it's a historical event, not an ongoing ownership claim. Written only via `react_to_post`; removal is a plain RLS-guarded DELETE. |
 | `purchases` | Append-only **receipt log** (user_id, content_id, amount_paid, created_at). Not an ownership table — it once was, and carried `UNIQUE(user_id, content_id)`, but that constraint made it impossible to re-buy an item you had sold, so it was dropped. Multiple rows per user+item are expected and correct. |
 | `ledger` | Coin transaction log (user_id, amount, transaction_type, description) |
 | `badges` | Recognition badge catalog (name, description, icon emoji, color, tier, is_active). Admin-managed. **Never purchasable or tradeable** — deliberately kept out of `internal_content` so it can never enter the shop or the resale market. |
@@ -266,6 +274,8 @@ src/app/page.tsx (Dashboard)
 | `grant_badge(p_badge_id, p_user_id, p_reason)` | Award a badge. Verifies the caller is an admin; `granted_by` comes from `auth.uid()`, never a parameter — that is what makes a grant unforgeable. Rejects duplicates of an active grant. |
 | `revoke_badge(p_user_badge_id)` | Soft-revoke a grant (admin only) and clear it from the recipient's featured badge if set. |
 | `set_featured_badge(p_badge_id)` | Choose which of your badges shows beside your name. `null` clears it. |
+| `react_to_post(p_post_id, p_content_id)` | React to a post with an owned sticker. Verifies `content_type = 'sticker'` and that the caller owns it (via `user_inventory`). `ON CONFLICT (user_id, post_id) DO UPDATE` — picking a different sticker replaces your reaction in one round trip and does **not** re-fire the notification trigger (no INSERT event on conflict). |
+| `get_post_reaction_summary(p_post_ids uuid[])` | Batched, grouped reaction counts for a whole page of posts in one call — this is what keeps the feed to one query per page instead of one per post. `SECURITY INVOKER`, not `DEFINER`: the table's SELECT policy is already `USING (true)`, so there's nothing to elevate. |
 
 > **Every one of these derives the acting user from `auth.uid()` internally and takes no actor
 > parameter.** They previously accepted the actor as an argument, and because they are
@@ -274,6 +284,15 @@ src/app/page.tsx (Dashboard)
 > caller-supplied `perk_price`, so any perk could be bought for 0¢. The old signatures were **dropped**,
 > not merely replaced, so the vulnerable overloads are no longer callable. Any new RPC must follow the
 > same rule: derive the actor, never accept it.
+>
+> **Known, deliberately unfixed:** every `SECURITY DEFINER` function in this database — all ~20 of
+> them, including ones that predate this rewrite — is flagged by Supabase's linter as callable by the
+> `anon` role. This is a database-wide default-grants pattern, not something introduced by any single
+> function. It was left alone here because fixing it means auditing all 20 as one hardening pass, and
+> the ones added in this rewrite are not newly exploitable by it: each checks `auth.uid()` (or, for
+> trigger functions like `notify_on_reaction`, errors outside trigger context since `NEW` is
+> undefined). Tighten with `REVOKE EXECUTE ... FROM anon` project-wide in a dedicated pass, not
+> piecemeal.
 
 - **Resale carries a 10% fee that is burned**, not paid to anyone: the buyer pays the full price, the seller receives `price - floor(price * 0.10)`, and the difference leaves circulation. This is the economy's only coin sink — without it, admin grants would inflate the supply indefinitely.
 - **Ownership lives in `user_inventory`, not `purchases`.** Selling an item removes it from your inventory, so a sold perk reverts to locked/purchasable in the Office Perks widget. Any code checking "does this user own X" must read inventory.
@@ -363,14 +382,33 @@ interface Comment {
 
 ### `Perk` (maps to `internal_content` table)
 ```ts
+type ContentType = 'movie' | 'game' | 'sticker';   // mirrors the Postgres enum
+
 interface Perk {
   id: string;
   title: string;
   description: string;
   price: number;
-  content_type: string;   // 'movie' | 'game'
+  content_type: ContentType;
   thumbnail_url?: string;
+  content_url?: string;    // Watch/Play destination — movies/games only, stickers have none
+  transferable?: boolean;  // false = recognition item, may never be listed for resale
   created_at: string;
+}
+```
+`content_type` was widened from `string` to a real union so that adding a fourth catalog type is a
+compile error at every switch/ternary over it, instead of a silent wrong icon. See
+`src/lib/contentType.tsx` (`contentTypeIcon`/`contentTypeLabel`/`contentTypeAction`) — never write a
+`content_type === 'movie' ? … : …` ternary inline; it was duplicated in four files before being
+centralized there, and every catalog type added after movie/game rendered as a blue gamepad with no
+compile error.
+
+### `ReactionSummary` (from `get_post_reaction_summary`)
+```ts
+interface ReactionSummary {
+  sticker_title: string;
+  sticker_url: string | null;
+  reaction_count: number;
 }
 ```
 
@@ -616,13 +654,17 @@ Sections are rendered in `<main>` conditional on `activeTab`. They receive all d
 | `feed`, `feed_recent` | Unfiltered (chronological from server) |
 
 **Post card structure:**
-1. Author header (shared-post variant vs regular variant)
+1. Author header (shared-post variant vs regular variant) — name uses `<UserName>`, which shows the
+   author's featured badge inline
 2. Embedded original post block (for shares only)
 3. Post content + image
-4. Stats row (comment count, share count)
-5. Action bar (Like, Comment, Share buttons)
+4. Stats row — reaction chips (`<PostReactionBar>`, left side; hidden when the post has zero
+   reactions) plus comment count, share count (right side)
+5. Action bar (Like, **React**, Comment, Share buttons) — React is `<StickerPicker>` from
+   `src/components/PostReactions.tsx`, a 4th `flex-1` button between Like and Comment. Degrades to
+   icon-only below `sm` via a `hidden sm:inline` label so four buttons don't crowd a narrow viewport.
 6. Bookmark button (absolute positioned)
-7. Comment section (expandable, with nested replies)
+7. Comment section (expandable, with nested replies) — commenter/replier names also use `<UserName>`
 
 **Known issues in this component:** ~~#5 (discover shuffle)~~ ✅ Fixed | ~~#16 (load more ignores active tab filter)~~ ✅ Fixed
 
@@ -699,13 +741,15 @@ Widgets are rendered in the right sidebar and are always visible regardless of `
 
 #### `src/components/widgets/OfficePerksWidget.tsx`
 
-**Purpose:** Browse and purchase office perks (movies/games).
+**Purpose:** Browse and purchase office perks (movies/games only — **stickers are excluded**, bought
+instead from inside the reaction picker's Shop tab. `PERKS_PAGE_SIZE = 4` makes this a narrow sidebar
+widget, not a shop; a sticker pack dropped in here would bury every movie/game under "Load More").
 
 **Data consumed:** `perks`, `purchases`, `isPurchasing`, `handlePurchase`, `balance`, `hasMorePerks`, `isLoadingMorePerks`, `loadMorePerks`
 
 **Perk card states:**
-- **Unpurchased:** Shows price, click triggers `handlePurchase(perk)` 
-- **Purchased:** Shows "UNLOCKED" badge + "Watch"/"Play" button — ⚠️ button has no `onClick` (Issue #9)
+- **Unpurchased:** Shows price, click triggers `handlePurchase(perk)`
+- **Purchased:** Shows "UNLOCKED" badge + Watch/Play button — ✅ opens `perk.content_url` (Issue #9 resolved; label/icon via `contentTypeAction`/`contentTypeIcon`)
 - **Purchasing:** Shows spinner overlay
 
 **Pagination:** "Explore All" / "Load More Perks" buttons visible when `hasMorePerks === true`.
@@ -722,6 +766,15 @@ Widgets are rendered in the right sidebar and are always visible regardless of `
 1. **Pending Requests** — Accept button (✓) calls `handleAccept`; Reject button (✕) calls `handleDecline` ✅ Fixed (Issue #4)
 2. **Suggested Colleagues** — Clicking name/avatar opens `ProfileModal`; `+` button sends connection request
 3. **Connected** — Compact pill list; clicking opens `ProfileModal`
+
+---
+
+#### Shared components (used across sections and modals)
+
+| File | Exports | Purpose |
+|---|---|---|
+| `src/components/UserName.tsx` | `UserName`, `BadgeChip` | `UserName` renders a name plus its owner's featured badge inline — used everywhere a name is shown (feed authors, commenters, `ProfileSection`, `ProfileModal`). `BadgeChip` is the standalone badge pill, reused for the profile badge shelf. |
+| `src/components/PostReactions.tsx` | `PostReactionBar`, `StickerPicker` | `PostReactionBar` shows the aggregated sticker chips on a post; renders nothing when there are none. `StickerPicker` is the React button + popover, with `mine`/`shop` tabs; takes a `compact` prop for icon-only contexts (`PostImageModal`) vs the full labeled button (`NewsFeed`). Both post-level components living here is what makes wiring `PostImageModal`'s two duplicated layout branches a one-line addition each, rather than ~40 lines of JSX twice. |
 
 ---
 
@@ -750,6 +803,11 @@ Modals are rendered at the bottom of `Dashboard`'s JSX tree (outside the grid la
 **Close:** Click backdrop or X
 
 **Shows:** Full post detail — image, content, author, like/share stats — alongside the full comment thread (loads comments on open via `toggleComments` if not already expanded) with nested replies, matching the comment UI in `NewsFeed`.
+
+⚠️ **This file has TWO complete, independent layout branches** (a no-image layout and an image
+layout), each with its own full action bar. **Any post-level feature must be wired into both** — a
+`grep` for `Action Bar` is the checklist. Both branches carry `<PostReactionBar>` +
+`<StickerPicker compact>` next to Like/Share, confirmed present in both when reactions were added.
 
 ---
 

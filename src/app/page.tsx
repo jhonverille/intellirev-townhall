@@ -13,7 +13,7 @@ import {
   History as Clock, BarChart2, Compass, Bookmark,
   Image as ImageIcon, UserSearch, Flag, Calendar, Rss,
   Store, BadgeDollarSign, Film, ChevronDown, ChevronUp,
-  MoreVertical, Briefcase as BriefcaseIcon
+  MoreVertical, Briefcase as BriefcaseIcon, Smile
 } from "lucide-react";
 
 import { DashboardContext, ActiveTab, DashboardContextValue } from "@/context/DashboardContext";
@@ -30,7 +30,7 @@ import { ProfileModal } from "@/components/modals/ProfileModal";
 import { SendCoinsModal } from "@/components/modals/SendCoinsModal";
 import { ListExchangeItemModal } from "@/components/modals/ListExchangeItemModal";
 import { PostImageModal } from "@/components/modals/PostImageModal";
-import { Profile, Post, Perk, Department, DepartmentMember, LedgerLog, Notification, Comment, UserBadge } from "@/types";
+import { Profile, Post, Perk, Department, DepartmentMember, LedgerLog, Notification, Comment, UserBadge, ReactionSummary } from "@/types";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
 import { contentTypeIcon } from "@/lib/contentType";
 import {
@@ -58,6 +58,10 @@ export default function Dashboard() {
   const [exchangeItems, setExchangeItems] = useState<any[]>([]);
   const [myInventory, setMyInventory] = useState<any[]>([]);
   const [myBadges, setMyBadges] = useState<UserBadge[]>([]);
+  const [myReactions, setMyReactions] = useState<Record<string, string>>({}); // postId -> content_id
+  const [postReactions, setPostReactions] = useState<Record<string, ReactionSummary[]>>({});
+  const [stickerCatalog, setStickerCatalog] = useState<Perk[]>([]);
+  const [isReacting, setIsReacting] = useState<string | null>(null); // postId currently reacting
   const [purchases, setPurchases] = useState<string[]>([]);
   const [transactions, setTransactions] = useState<LedgerLog[]>([]);
   const [newPostContent, setNewPostContent] = useState("");
@@ -169,6 +173,13 @@ export default function Dashboard() {
       const { data: likesData } = await supabase.from("post_likes").select("post_id").eq("user_id", uid);
       if (likesData) setLikedPostIds(new Set(likesData.map((l: any) => l.post_id)));
 
+      // Which sticker (if any) the current user reacted with on each post — unbounded fetch,
+      // same shape as the like/save/share id sets above.
+      const { data: reactionsData } = await supabase.from("post_reactions").select("post_id, content_id").eq("user_id", uid);
+      if (reactionsData) {
+        setMyReactions(Object.fromEntries(reactionsData.map((r: any) => [r.post_id, r.content_id])));
+      }
+
       const { data: commentLikesData } = await supabase.from("comment_likes").select("comment_id").eq("user_id", uid);
       if (commentLikesData) setLikedCommentIds(new Set(commentLikesData.map((l: any) => l.comment_id)));
 
@@ -184,14 +195,21 @@ export default function Dashboard() {
         setMyPendingDeptRequest(memberData.find((m: any) => m.status === "pending") || null);
       }
 
+      // Full sticker catalog for the reaction picker's Shop tab — small and flat, no pagination needed.
+      const { data: stickersData } = await supabase.from("internal_content").select("*").eq("content_type", "sticker").order("price");
+      if (stickersData) setStickerCatalog(stickersData as Perk[]);
+
       const { data: postsData } = await supabase.from("posts").select(POST_SELECT).order("created_at", { ascending: false }).range(0, PAGE_SIZE - 1);
       if (postsData) {
         setPosts(postsData as Post[]);
         setPostsPage(0);
         setHasMorePosts(postsData.length === PAGE_SIZE);
+        await fetchReactionSummaries(postsData.map((p: any) => p.id));
       }
 
-      const { data: perksData } = await supabase.from("internal_content").select("*").order("created_at", { ascending: false }).range(0, PERKS_PAGE_SIZE - 1);
+      // Stickers are bought from inside the reaction picker's Shop tab, not this widget — a pack of
+      // stickers would otherwise bury movies/games under "Load More" in a widget that shows 4 at a time.
+      const { data: perksData } = await supabase.from("internal_content").select("*").neq("content_type", "sticker").order("created_at", { ascending: false }).range(0, PERKS_PAGE_SIZE - 1);
       if (perksData) {
         setPerks(perksData as Perk[]);
         setPerksPage(0);
@@ -292,6 +310,26 @@ export default function Dashboard() {
     }
   };
 
+  /**
+   * Fetches reaction breakdowns for a batch of posts in one round trip and MERGES them into
+   * postReactions. Never replace: loadMorePosts appends to `posts`, so replacing the whole map
+   * would blank page 1's reactions the moment page 2 loads.
+   */
+  const fetchReactionSummaries = async (postIds: string[]) => {
+    if (postIds.length === 0) return;
+    const { data } = await supabase.rpc("get_post_reaction_summary", { p_post_ids: postIds });
+    if (!data) return;
+    const next: Record<string, ReactionSummary[]> = {};
+    for (const row of data as any[]) {
+      (next[row.post_id] ||= []).push({
+        sticker_title: row.sticker_title,
+        sticker_url: row.sticker_url,
+        reaction_count: Number(row.reaction_count),
+      });
+    }
+    setPostReactions((prev) => ({ ...prev, ...next }));
+  };
+
   const loadMorePosts = async () => {
     if (isLoadingMorePosts || !hasMorePosts) return;
     setIsLoadingMorePosts(true);
@@ -345,6 +383,7 @@ export default function Dashboard() {
       setPosts((prev) => [...prev, ...(data as Post[])]);
       setPostsPage(nextPage);
       setHasMorePosts(data.length === PAGE_SIZE);
+      await fetchReactionSummaries(data.map((p: any) => p.id));
     }
     setIsLoadingMorePosts(false);
   };
@@ -356,7 +395,7 @@ export default function Dashboard() {
     const nextPage = perksPage + 1;
     const from = nextPage * PERKS_PAGE_SIZE;
     const to = from + PERKS_PAGE_SIZE - 1;
-    const { data } = await supabase.from("internal_content").select("*").order("created_at", { ascending: false }).range(from, to);
+    const { data } = await supabase.from("internal_content").select("*").neq("content_type", "sticker").order("created_at", { ascending: false }).range(from, to);
     if (data) {
       setPerks((prev) => [...prev, ...(data as Perk[])]);
       setPerksPage(nextPage);
@@ -519,6 +558,46 @@ export default function Dashboard() {
       alert(`Purchase failed: ${err.message}`);
     } finally {
       setIsBuyingItem(null);
+    }
+  };
+
+  /** React to a post with an owned sticker. Picking a different sticker replaces your reaction. */
+  const handleReact = async (postId: string, sticker: Perk) => {
+    setIsReacting(postId);
+    try {
+      const { error } = await supabase.rpc("react_to_post", { p_post_id: postId, p_content_id: sticker.id });
+      if (error) throw error;
+      setMyReactions((prev) => ({ ...prev, [postId]: sticker.id }));
+      // Re-fetch just this post's breakdown rather than hand-rolling the aggregation delta —
+      // cheap for one post, and avoids getting the count wrong if this replaced a prior reaction.
+      await fetchReactionSummaries([postId]);
+    } catch (err: any) {
+      alert(`Couldn't react: ${err.message}`);
+    } finally {
+      setIsReacting(null);
+    }
+  };
+
+  const handleRemoveReaction = async (postId: string) => {
+    setIsReacting(postId);
+    try {
+      const { error } = await supabase.from("post_reactions").delete().eq("post_id", postId).eq("user_id", user!.id);
+      if (error) throw error;
+      setMyReactions((prev) => {
+        const next = { ...prev };
+        delete next[postId];
+        return next;
+      });
+      setPostReactions((prev) => {
+        const next = { ...prev };
+        delete next[postId];
+        return next;
+      });
+      await fetchReactionSummaries([postId]);
+    } catch (err: any) {
+      alert(`Couldn't remove reaction: ${err.message}`);
+    } finally {
+      setIsReacting(null);
     }
   };
 
@@ -687,6 +766,7 @@ export default function Dashboard() {
         break;
       case "post_like":
       case "post_comment":
+      case "post_reaction":
         setActiveTab("feed");
         if (n.source_id) {
           let post = posts.find((p) => p.id === n.source_id);
@@ -777,6 +857,7 @@ export default function Dashboard() {
     isListExchangeItemModalOpen, setIsListExchangeItemModalOpen, handleListInventoryItem,
     isBuyingItem, handleBuyExchangeItem, myInventory,
     myBadges, handleSetFeaturedBadge,
+    myReactions, postReactions, stickerCatalog, isReacting, handleReact, handleRemoveReaction,
     departments, myMembership, setMyMembership, myPendingDeptRequest, setMyPendingDeptRequest,
     selectedDept, setSelectedDept, deptMembers, isDeptLoading,
     handleOpenDept, handleJoinRequest, handleLeaveDept, handleApproveMember, handleRemoveMember,
@@ -883,10 +964,11 @@ export default function Dashboard() {
                         onClick={() => n.type !== "connection_request" && handleNotificationClick(n)}
                         className={`p-4 border-b border-slate-50 flex gap-3 transition-colors ${n.type !== "connection_request" ? "hover:bg-slate-50 cursor-pointer" : ""} ${!n.is_read ? "bg-primary-50/30" : ""}`}
                       >
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${n.type === "connection_request" ? "bg-blue-100 text-blue-600" : n.type === "connection_accepted" ? "bg-emerald-100 text-emerald-600" : n.type === "post_like" ? "bg-rose-100 text-rose-600" : n.type === "dept_request" ? "bg-indigo-100 text-indigo-600" : n.type === "dept_accepted" ? "bg-teal-100 text-teal-600" : n.type === "badge_granted" ? "bg-violet-100 text-violet-600" : "bg-amber-100 text-amber-600"}`}>
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${n.type === "connection_request" ? "bg-blue-100 text-blue-600" : n.type === "connection_accepted" ? "bg-emerald-100 text-emerald-600" : n.type === "post_like" ? "bg-rose-100 text-rose-600" : n.type === "post_reaction" ? "bg-pink-100 text-pink-600" : n.type === "dept_request" ? "bg-indigo-100 text-indigo-600" : n.type === "dept_accepted" ? "bg-teal-100 text-teal-600" : n.type === "badge_granted" ? "bg-violet-100 text-violet-600" : "bg-amber-100 text-amber-600"}`}>
                           {n.type === "connection_request" && <UserPlus className="w-4 h-4" />}
                           {n.type === "connection_accepted" && <Check className="w-4 h-4" />}
                           {n.type === "post_like" && <ThumbsUp className="w-4 h-4" />}
+                          {n.type === "post_reaction" && <Smile className="w-4 h-4" />}
                           {n.type === "new_perk" && <Award className="w-4 h-4" />}
                           {n.type === "dept_request" && <Building2 className="w-4 h-4" />}
                           {n.type === "dept_accepted" && <UserCheck className="w-4 h-4" />}

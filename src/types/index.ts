@@ -1,3 +1,10 @@
+/** One row of an aggregated post-reaction breakdown, from get_post_reaction_summary. */
+export interface ReactionSummary {
+  sticker_title: string;
+  sticker_url: string | null;
+  reaction_count: number;
+}
+
 export interface Badge {
   id: string;
   name: string;

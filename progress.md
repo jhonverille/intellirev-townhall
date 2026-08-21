@@ -1,42 +1,54 @@
 ## Current Task
-Phase 3 (recognition badges) — code complete. Employee side verified; admin UI NOT yet verified.
+Phase 4 (sticker reactions) — COMPLETE and verified end-to-end.
 
 ## Done
-1. `badges` + `user_badges` tables, RLS, `active_user_badges` view — done
-2. `grant_badge` / `revoke_badge` RPCs (admin-only, granted_by from auth.uid()) — done
-3. `notify_on_badge_grant` trigger — done, verified firing
-4. `profiles.featured_badge_id` + `set_featured_badge` RPC + BEFORE UPDATE integrity trigger — done
-5. Admin: 5th "Recognition Badges" tab (catalog CRUD) + award/revoke modal on Users rows — built, UNVERIFIED
-6. `UserName` / `BadgeChip` components; badge shelf on ProfileSection; badges in ProfileModal — done
-7. Featured badge joined via PROFILE_FIELDS so it appears on every surface at once — done
-8. Notification wiring (`badge_granted` -> profile tab, violet Trophy icon) — done
+1. Migration A (alone): content_type enum + 'sticker' — done
+2. internal_content.content_url DROP NOT NULL — done
+3. notify_on_new_perk guarded against stickers (no company-wide spam on sticker creation) — done
+4. post_reactions table (mirrors post_likes + sticker_title/url snapshot, UNIQUE(user_id,post_id)) — done
+5. react_to_post RPC (auth.uid()-derived, ownership+type checks, ON CONFLICT DO UPDATE) — done
+6. get_post_reaction_summary RPC (batched aggregation) — done
+7. notify_on_reaction trigger (shaped like notify_on_like, self-skip) — done
+8. Client state: myReactions + postReactions (MERGE via fetchReactionSummaries, not replace) — done
+9. src/components/PostReactions.tsx: PostReactionBar + StickerPicker (mine/shop tabs, compact prop) — done
+10. NewsFeed.tsx wiring (Stats Row + 4th Action Bar button) — done
+11. PostImageModal.tsx wiring — BOTH layout branches — done
+12. Stickers excluded from OfficePerksWidget's perks feed (page.tsx fetch + loadMorePerks) — done
+13. Admin: "sticker" option added to both content_type selects, URL field hidden for stickers — done
+14. TOWNHALL-DOCS.md updated (schema, RPCs, component docs, stale Issue #9 line fixed in passing)
 
-## Found & fixed along the way
-- Adding `badges.created_by` created a SECOND FK between profiles and badges, making the bare
-  `badges(*)` embed ambiguous (300/PGRST201). This silently blanked the entire profile header
-  because fetchProfile swallowed the error. Fixed by naming the FK in PROFILE_FIELDS, and
-  fetchProfile now logs query errors instead of rendering blank.
-  Same trap as the marketplace buyer_id one — any 2nd FK between two tables breaks unqualified embeds.
+## Verified end-to-end (dev Supabase + real browser session as Test User)
+- Sticker creation with content_url=null succeeds; notify_on_new_perk correctly did NOT fire
+- Picker defaults to Shop tab when owning zero stickers; buying keeps popover open and the sticker
+  becomes usable immediately (moved out of Shop list into My Stickers without closing/reopening)
+- React via real RPC call recorded correctly; reacting again to the same post (ON CONFLICT) confirmed
+  exactly 1 row, no duplicate
+- Self-reaction correctly produced NO notification; reacting to another user's post correctly did
+  ("Test User reacted Fire to your post.")
+- Removing a reaction via genuine UI click (RLS DELETE, no RPC) confirmed row removed
+- SELL-PERSISTENCE (the core design guarantee): transferred the reacted sticker's ownership away from
+  the reactor — the post_reactions row and get_post_reaction_summary output were UNCHANGED
+  (sticker_title still "Fire" even though the reactor no longer owns it)
+- LOAD MORE MERGE (the flagged highest-risk regression): reacted to a post on page 1, reloaded,
+  confirmed 2 reaction chips visible, clicked Load More, confirmed STILL 2 chips — page 1's reactions
+  were not wiped when page 2 loaded
 
-## NOT VERIFIED — needs admin credentials
-The admin badge UI (catalog tab + award/revoke modal) has never been exercised. Test User is an
-employee and promoting them to admin was blocked by the permission classifier (correctly — it is a
-privilege escalation). Test Employee is the admin but their password is unknown.
-To verify: log in as an admin, then Admin -> Recognition Badges (create/edit a badge) and
-Admin -> Employee Directory -> the award icon on a row (grant, then revoke).
+## Test artifacts left in dev DB (harmless)
+Two stickers ("Fire" ¢20, "Clap" ¢15, no thumbnail_url). Fire changed hands twice during testing
+(Test User -> J. Alterado via direct inventory transfer, simulating a resale). One post_reactions row
+persists pointing at a sticker Test User no longer owns — this is the intended, verified behavior,
+not a bug to clean up.
 
 ## Last Verified State
-`npm run build` clean. Browser-verified as Test User (employee):
-- grant_badge correctly rejected for a non-admin
-- direct PATCH of profiles.featured_badge_id to an unearned badge REJECTED by the trigger
-- two seeded grants produced two `badge_granted` notifications naming the granter
-- badge shelf renders both badges; featuring one persisted to the DB
-- featured badge shows beside the name in the feed AND survives "Load More"
-  (11 stars across 20 posts — the regression the select-constant hoist prevents)
-- notification renders violet bubble + Trophy icon
+npm run build clean. All 4 phases of the badges/collection/stickers plan now complete:
+~/.claude/plans/the-next-thing-we-valiant-popcorn.md
+Not yet committed or pushed.
 
-## Next (Phase 4 — sticker reactions)
-Enum migration A alone ('sticker'), then content_url DROP NOT NULL, then guard notify_on_new_perk.
-Then post_reactions + react_to_post + get_post_reaction_summary, PostReactions.tsx, NewsFeed wiring,
-PostImageModal (TWO layout branches), and the Buy tab inside the picker.
-Full plan: ~/.claude/plans/the-next-thing-we-valiant-popcorn.md
+## Deferred (from the original plan, not started)
+- Feed author badges next to name in the post list beyond what UserName already does at Tier 1
+  render sites — Tier 2 sites (NetworkWidget, search results, DepartmentsSection, ShareModal,
+  exchange seller) not yet migrated to <UserName>
+- Profile frames / themes — each needs its own refactor first (Avatar component; CSS-variable palette)
+- Unifying PostImageModal's two layout branches (~180 duplicated lines)
+- Realtime user_inventory subscription so a completed sale updates the seller's UI live
+- Project-wide REVOKE EXECUTE ... FROM anon hardening pass on all SECURITY DEFINER functions

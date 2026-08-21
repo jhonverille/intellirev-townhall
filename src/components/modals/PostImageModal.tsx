@@ -5,6 +5,7 @@ import { useDashboard } from "@/context/DashboardContext";
 import { X, ThumbsUp, MessageCircle, Share2, Send } from "lucide-react";
 import { Comment } from "@/types";
 import { UserName } from "@/components/UserName";
+import { PostReactionBar, StickerPicker } from "@/components/PostReactions";
 
 export function PostImageModal() {
   const {
@@ -189,6 +190,7 @@ export function PostImageModal() {
               >
                 <ThumbsUp className={`w-5 h-5 ${likedPostIds.has(viewImagePost.id) ? "fill-primary-600" : ""}`} />
               </button>
+              <StickerPicker postId={viewImagePost.id} compact />
               <button
                 onClick={() => setShareModalPost(viewImagePost)}
                 className="flex items-center gap-1.5 text-slate-700 hover:text-primary-600 text-sm font-semibold transition-colors"
@@ -196,8 +198,11 @@ export function PostImageModal() {
                 <Share2 className="w-5 h-5" />
               </button>
             </div>
-            <div className="text-xs font-semibold text-slate-500">
-              {viewImagePost.likes_count || 0} likes • {viewImagePost.shares_count || 0} shares
+            <div className="flex items-center gap-2">
+              <PostReactionBar postId={viewImagePost.id} />
+              <div className="text-xs font-semibold text-slate-500">
+                {viewImagePost.likes_count || 0} likes • {viewImagePost.shares_count || 0} shares
+              </div>
             </div>
           </div>
 
@@ -406,6 +411,7 @@ export function PostImageModal() {
             >
               <ThumbsUp className={`w-5 h-5 ${likedPostIds.has(viewImagePost.id) ? "fill-primary-600" : ""}`} />
             </button>
+            <StickerPicker postId={viewImagePost.id} compact />
             <button
               onClick={() => setShareModalPost(viewImagePost)}
               className="flex items-center gap-1.5 text-slate-700 hover:text-primary-600 text-sm font-semibold transition-colors"
@@ -413,8 +419,11 @@ export function PostImageModal() {
               <Share2 className="w-5 h-5" />
             </button>
           </div>
-          <div className="text-xs font-semibold text-slate-500">
-            {viewImagePost.likes_count || 0} likes • {viewImagePost.shares_count || 0} shares
+          <div className="flex items-center gap-2">
+            <PostReactionBar postId={viewImagePost.id} />
+            <div className="text-xs font-semibold text-slate-500">
+              {viewImagePost.likes_count || 0} likes • {viewImagePost.shares_count || 0} shares
+            </div>
           </div>
         </div>
 

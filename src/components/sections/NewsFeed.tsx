@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { Post, Comment } from "@/types";
 import { UserName } from "@/components/UserName";
+import { PostReactionBar, StickerPicker } from "@/components/PostReactions";
 
 export function NewsFeed() {
   const {
@@ -367,13 +368,16 @@ export function NewsFeed() {
               )}
 
               {/* Stats Row */}
-              <div className="px-6 py-2 flex items-center justify-end gap-4 border-t border-slate-50">
-                <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                  <MessageCircle className="w-3.5 h-3.5" /> {post.comments_count || 0} Comments
-                </span>
-                <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                  <Share2 className="w-3.5 h-3.5" /> {post.shares_count || 0} Shares
-                </span>
+              <div className="px-6 py-2 flex items-center justify-between gap-4 border-t border-slate-50">
+                <PostReactionBar postId={post.id} />
+                <div className="flex items-center gap-4 ml-auto">
+                  <span className="text-[11px] text-slate-400 flex items-center gap-1">
+                    <MessageCircle className="w-3.5 h-3.5" /> {post.comments_count || 0} Comments
+                  </span>
+                  <span className="text-[11px] text-slate-400 flex items-center gap-1">
+                    <Share2 className="w-3.5 h-3.5" /> {post.shares_count || 0} Shares
+                  </span>
+                </div>
               </div>
 
               {/* Action Bar */}
@@ -385,6 +389,8 @@ export function NewsFeed() {
                   <ThumbsUp className={`w-4 h-4 ${likedPostIds.has(post.id) ? "fill-primary-600" : ""}`} />
                   {post.likes_count || "Like"}
                 </button>
+                <div className="w-px h-8 bg-slate-100" />
+                <StickerPicker postId={post.id} />
                 <div className="w-px h-8 bg-slate-100" />
                 <button
                   onClick={() => toggleComments(post.id)}

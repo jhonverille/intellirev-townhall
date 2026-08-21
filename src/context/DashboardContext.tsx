@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext } from "react";
-import { Profile, Post, Perk, Department, DepartmentMember, LedgerLog, Notification, Comment, UserBadge } from "@/types";
+import { Profile, Post, Perk, Department, DepartmentMember, LedgerLog, Notification, Comment, UserBadge, ReactionSummary } from "@/types";
 import type { User } from "@supabase/supabase-js";
 
 export type ActiveTab = 'feed' | 'profile' | 'departments' | 'saved_posts' | 'my_articles' | 'feed_recent' | 'feed_popular' | 'feed_discover' | 'wallet';
@@ -111,6 +111,14 @@ export interface DashboardContextValue {
   myInventory: any[];
   myBadges: UserBadge[];
   handleSetFeaturedBadge: (badgeId: string | null) => Promise<void>;
+
+  // Sticker reactions
+  myReactions: Record<string, string>;             // postId -> content_id of the sticker used
+  postReactions: Record<string, ReactionSummary[]>; // postId -> aggregated breakdown
+  stickerCatalog: Perk[];                           // full sticker shop, for the picker's Shop tab
+  isReacting: string | null;                        // postId currently being reacted to
+  handleReact: (postId: string, sticker: Perk) => Promise<void>;
+  handleRemoveReaction: (postId: string) => Promise<void>;
 
   // Departments
   departments: Department[];

@@ -668,16 +668,19 @@ export default function AdminDashboard() {
                            <select className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newPerk.content_type} onChange={e => setNewPerk({...newPerk, content_type: e.target.value})}>
                               <option value="movie">Movie</option>
                               <option value="game">Game</option>
+                              <option value="sticker">Sticker</option>
                            </select>
                         </div>
                         <div className="col-span-2 sm:col-span-1">
-                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Thumbnail URL</label>
+                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">{newPerk.content_type === 'sticker' ? 'Sticker Art' : 'Thumbnail URL'}</label>
                            <input type="url" placeholder="https://..." className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newPerk.thumbnail_url} onChange={e => setNewPerk({...newPerk, thumbnail_url: e.target.value})} />
                         </div>
+                        {newPerk.content_type !== 'sticker' && (
                         <div className="col-span-2">
                            <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Content URL <span className="text-slate-400 font-normal normal-case tracking-normal">(Watch / Play destination)</span></label>
                            <input type="url" placeholder="https://..." className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newPerk.content_url} onChange={e => setNewPerk({...newPerk, content_url: e.target.value})} />
                         </div>
+                        )}
                         <div className="col-span-2">
                            <button type="submit" disabled={isSubmitting} className="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-50">
                               <Plus className="w-4 h-4" /> Add Perk
@@ -968,17 +971,20 @@ export default function AdminDashboard() {
                         <select className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingPerk.content_type} onChange={e => setEditingPerk({...editingPerk, content_type: e.target.value})}>
                            <option value="movie">Movie</option>
                            <option value="game">Game</option>
+                           <option value="sticker">Sticker</option>
                         </select>
                      </div>
                   </div>
                   <div>
-                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Thumbnail URL</label>
+                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">{editingPerk.content_type === 'sticker' ? 'Sticker Art' : 'Thumbnail URL'}</label>
                      <input type="url" placeholder="https://..." className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingPerk.thumbnail_url || ''} onChange={e => setEditingPerk({...editingPerk, thumbnail_url: e.target.value})} />
                   </div>
+                  {editingPerk.content_type !== 'sticker' && (
                   <div>
                      <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Content URL <span className="text-slate-400 font-normal normal-case tracking-normal">(Watch / Play destination)</span></label>
                      <input type="url" placeholder="https://..." className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingPerk.content_url || ''} onChange={e => setEditingPerk({...editingPerk, content_url: e.target.value})} />
                   </div>
+                  )}
                   <div className="flex gap-3 pt-4 border-t border-slate-100">
                      <button type="button" onClick={() => setEditingPerk(null)} className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-lg text-sm font-bold">Cancel</button>
                      <button type="submit" disabled={isPerkSubmitting} className="flex-1 bg-primary-600 hover:bg-primary-700 text-white py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2">
