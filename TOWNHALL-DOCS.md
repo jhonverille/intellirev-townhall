@@ -214,6 +214,7 @@ src/app/page.tsx (Dashboard)
 |---|---|---|
 | `src/lib/supabase.ts` | `createBrowserClient` (SSR) | Singleton browser client used by all client components |
 | `src/middleware.ts` | `createServerClient` (edge) | Validates session on every request; redirects unauthenticated users to `/login`; signs out deactivated users (`is_active === false` in `app_metadata`) |
+| Storage bucket `stickers` | — | Custom sticker art, Slack-style. Public read; **admin-only** write (unlike the `avatars`/`post_images` buckets, which any authenticated user may write to) because stickers are priced shop stock, not user content. Enforced by RLS on `storage.objects` via `is_admin()`. 512KB cap, MIME allowlist of `gif/png/jpeg/webp/apng`. **Animated GIF/WebP/APNG are the point** — they animate natively in an `<img>`, which is all the sticker components render, so no player or special handling exists or is needed. Uploaded from the admin perk form when Type = Sticker; filenames are `crypto.randomUUID()` so replacing art can't be defeated by CDN caching of a reused path. |
 | `src/lib/queries.ts` | — | **Shared select strings.** Every embedded profile composes `PROFILE_FIELDS`, so adding a joined field to authors/commenters/peers is a one-line change here. |
 | `src/lib/contentType.tsx` | — | **Catalog-type presentation** (`contentTypeIcon`, `contentTypeLabel`, `contentTypeAction`). |
 
@@ -599,6 +600,7 @@ const PERKS_PAGE_SIZE = 4;  // perks per page
 | `users` | Employee Directory | Full user table with search input (⚠️ search is unhooked — see Issue #7), edit modal (name, role, balance, active status), department transfer modal |
 | `departments` | Departments | Create department form (name, description, color, head), department list with edit/deactivate buttons |
 | `perks` | Office Perks Management | Add perk form (title, price, type, thumbnail URL), current inventory grid |
+| `perks` (Sticker type) | Office Perks Management | Selecting Type = **Sticker** swaps the Thumbnail URL text field for a **file uploader** (drag a GIF/PNG/WebP in) and hides Content URL, which stickers don't use. This is how custom animated stickers get into Townhall — there is no separate sticker admin screen. |
 | `badges` | Recognition Badges | Create/edit the badge catalog (name, description, emoji icon, color, tier, active). Awarding happens from the Users tab, not here. |
 | `nav` | Navigation Elements | Feature flag toggles grouped by category (main/explore/advertising) — ✅ now correctly inside `<main>` grid (Issue #8 fixed) |
 

@@ -1,5 +1,24 @@
 ## Current Task
-Bug-fix pass — COMPLETE. Three fixes, all verified. See "Bug fixes" below.
+Sticker art upload (Slack-style animated custom emoji) — COMPLETE and verified.
+
+## Sticker art upload
+Before: admins had to host art elsewhere and paste a URL. There was no upload, even though the app
+already uploaded avatars and post images to Supabase Storage. Animated emoji rules out the
+Unicode/emoji route (Unicode can't animate), so this is real file upload.
+
+- New `stickers` storage bucket: public read, ADMIN-ONLY write (via is_admin() on storage.objects),
+  512KB cap, MIME allowlist gif/png/jpeg/webp/apng.
+- Admin perk form: Type = Sticker swaps the URL field for a file uploader with live preview;
+  Content URL is hidden for stickers. Same in the Edit Perk modal.
+- Filenames use crypto.randomUUID() so replacing art isn't defeated by CDN caching of a reused path.
+- Animated GIFs needed ZERO rendering work — they animate natively in the <img> tags the sticker
+  components already use.
+
+Verified against the live project: non-admin upload -> 403 RLS denied; admin upload -> 200;
+public read unauthenticated -> 200 with content-type image/gif; text/plain upload -> 415
+invalid_mime_type; uploaded GIF renders in the reaction picker (img loaded, naturalWidth > 0).
+
+## Previously: Bug-fix pass — COMPLETE. Three fixes, all verified. See "Bug fixes" below.
 
 ## Bug fixes (this pass)
 1. **department_members RLS infinite recursion (42P17)** — THE BIG ONE, pre-existing since before

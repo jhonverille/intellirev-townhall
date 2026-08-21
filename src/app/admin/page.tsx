@@ -48,6 +48,7 @@ export default function AdminDashboard() {
   const [newPerk, setNewPerk] = useState({ title: '', description: '', price: 0, content_type: 'movie', thumbnail_url: '', content_url: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [editingPerk, setEditingPerk] = useState<any>(null);
+  const [isUploadingArt, setIsUploadingArt] = useState(false);
   const [isPerkSubmitting, setIsPerkSubmitting] = useState(false);
 
   // Department form
@@ -244,6 +245,31 @@ export default function AdminDashboard() {
        setEditingUser(null);
     }
     setIsSubmitting(false);
+  };
+
+  /**
+   * Uploads sticker art to the `stickers` bucket and returns its public URL.
+   * Animated GIF/WebP/APNG are supported and need no special handling — they animate natively
+   * in the <img> tags the sticker components already render.
+   */
+  const uploadStickerArt = async (file: File): Promise<string | null> => {
+    if (file.size > 524288) {
+      alert(`That file is ${(file.size / 1024).toFixed(0)}KB. Sticker art must be under 512KB — animated GIFs get heavy fast, and these render at 40px in the picker.`);
+      return null;
+    }
+    const ext = file.name.split(".").pop()?.toLowerCase() || "png";
+    // crypto.randomUUID keeps re-uploads from colliding and avoids stale CDN caching
+    // that would otherwise serve the old art after a replacement.
+    const filePath = `${crypto.randomUUID()}.${ext}`;
+
+    const { error } = await supabase.storage.from("stickers").upload(filePath, file, {
+      upsert: false,
+      contentType: file.type,
+      cacheControl: "31536000",
+    });
+    if (error) { alert(`Sticker upload failed: ${error.message}`); return null; }
+
+    return supabase.storage.from("stickers").getPublicUrl(filePath).data.publicUrl;
   };
 
   const handleCreatePerk = async (e: React.FormEvent) => {
@@ -673,7 +699,38 @@ export default function AdminDashboard() {
                         </div>
                         <div className="col-span-2 sm:col-span-1">
                            <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">{newPerk.content_type === 'sticker' ? 'Sticker Art' : 'Thumbnail URL'}</label>
-                           <input type="url" placeholder="https://..." className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newPerk.thumbnail_url} onChange={e => setNewPerk({...newPerk, thumbnail_url: e.target.value})} />
+                           {newPerk.content_type === 'sticker' ? (
+                              <div className="flex items-center gap-3">
+                                 <div className="w-12 h-12 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                                    {newPerk.thumbnail_url
+                                       ? <img src={newPerk.thumbnail_url} alt="" className="w-full h-full object-contain" />
+                                       : <span className="text-lg">✨</span>}
+                                 </div>
+                                 <label className={`flex-1 text-center text-xs font-bold px-3 py-2.5 rounded-lg border border-dashed transition-colors ${isUploadingArt ? 'text-slate-400 border-slate-200 cursor-wait' : 'text-primary-600 border-primary-300 hover:bg-primary-50 cursor-pointer'}`}>
+                                    {isUploadingArt ? 'Uploading…' : newPerk.thumbnail_url ? 'Replace art' : 'Upload art (GIF, PNG, WebP)'}
+                                    <input
+                                       type="file"
+                                       accept="image/gif,image/png,image/jpeg,image/webp,image/apng"
+                                       className="hidden"
+                                       disabled={isUploadingArt}
+                                       onChange={async e => {
+                                          const f = e.target.files?.[0];
+                                          if (!f) return;
+                                          setIsUploadingArt(true);
+                                          const url = await uploadStickerArt(f);
+                                          if (url) setNewPerk(p => ({ ...p, thumbnail_url: url }));
+                                          setIsUploadingArt(false);
+                                          e.target.value = '';
+                                       }}
+                                    />
+                                 </label>
+                              </div>
+                           ) : (
+                              <input type="url" placeholder="https://..." className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newPerk.thumbnail_url} onChange={e => setNewPerk({...newPerk, thumbnail_url: e.target.value})} />
+                           )}
+                           {newPerk.content_type === 'sticker' && (
+                              <p className="text-[10px] text-slate-400 mt-1.5 leading-relaxed">Animated GIFs work — they play wherever the sticker appears. Max 512KB; square art looks best.</p>
+                           )}
                         </div>
                         {newPerk.content_type !== 'sticker' && (
                         <div className="col-span-2">
@@ -977,7 +1034,38 @@ export default function AdminDashboard() {
                   </div>
                   <div>
                      <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">{editingPerk.content_type === 'sticker' ? 'Sticker Art' : 'Thumbnail URL'}</label>
-                     <input type="url" placeholder="https://..." className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingPerk.thumbnail_url || ''} onChange={e => setEditingPerk({...editingPerk, thumbnail_url: e.target.value})} />
+                     {editingPerk.content_type === 'sticker' ? (
+                        <>
+                           <div className="flex items-center gap-3">
+                              <div className="w-12 h-12 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                                 {editingPerk.thumbnail_url
+                                    ? <img src={editingPerk.thumbnail_url} alt="" className="w-full h-full object-contain" />
+                                    : <span className="text-lg">✨</span>}
+                              </div>
+                              <label className={`flex-1 text-center text-xs font-bold px-3 py-2.5 rounded-lg border border-dashed transition-colors ${isUploadingArt ? 'text-slate-400 border-slate-200 cursor-wait' : 'text-primary-600 border-primary-300 hover:bg-primary-50 cursor-pointer'}`}>
+                                 {isUploadingArt ? 'Uploading…' : editingPerk.thumbnail_url ? 'Replace art' : 'Upload art (GIF, PNG, WebP)'}
+                                 <input
+                                    type="file"
+                                    accept="image/gif,image/png,image/jpeg,image/webp,image/apng"
+                                    className="hidden"
+                                    disabled={isUploadingArt}
+                                    onChange={async e => {
+                                       const f = e.target.files?.[0];
+                                       if (!f) return;
+                                       setIsUploadingArt(true);
+                                       const url = await uploadStickerArt(f);
+                                       if (url) setEditingPerk((p: any) => ({ ...p, thumbnail_url: url }));
+                                       setIsUploadingArt(false);
+                                       e.target.value = '';
+                                    }}
+                                 />
+                              </label>
+                           </div>
+                           <p className="text-[10px] text-slate-400 mt-1.5 leading-relaxed">Animated GIFs work. Max 512KB.</p>
+                        </>
+                     ) : (
+                        <input type="url" placeholder="https://..." className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingPerk.thumbnail_url || ''} onChange={e => setEditingPerk({...editingPerk, thumbnail_url: e.target.value})} />
+                     )}
                   </div>
                   {editingPerk.content_type !== 'sticker' && (
                   <div>
