@@ -18,7 +18,8 @@ UI/design overhaul: "more modern, clean, professional, smooth" (requested 2026-1
 - Second de-shout pass (text-xs + uppercase, 57 labels) + literal uppercase strings (SEND/HISTORY/LIST ITEM/UNLOCKED) + "ONLINE: role" pill removed.
 - Bug found & fixed: profiles list query selected non-existent `email` column → request failed silently → Send Coins recipient list and Leaderboard were empty. Query now selects id, full_name, job_title, role, avatar_url, balance, is_active.
 - Verify — done: `npm test` green (lint, db 25/25, build, Playwright 5/5). v3 screenshots: leaderboard populated, labels normal-case, profile page verified light+dark.
-- Commit — pending.
+- Commit — done 686bf9f (pushed).
+- 2026-10-06: migration 20261006120000_remove_stub_feature_flags applied to prod (6 flags remain: Departments, News Feed, People, Popular Posts, Saved Posts, Wallet). Auth uri_allow_list set to http://localhost:3000/reset-password via management API (site_url http://localhost:3000). When deployed, add the production /reset-password URL and update site_url.
 - User must add http://localhost:3000/reset-password (and the deployed URL later) to Supabase Auth → URL Configuration → Redirect URLs for the reset email to work.
 
 ## Audit findings driving the design (verified by sub-agent, file:line in its report)
