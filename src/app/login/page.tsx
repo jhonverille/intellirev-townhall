@@ -63,14 +63,6 @@ export default function AuthPage() {
           <p className="text-slate-500 text-sm mt-1">
             {isLogin ? "Welcome back to your workspace" : "Join your company's internal network"}
           </p>
-          {isLogin && (
-            <div className="mt-4 bg-primary-50 border border-primary-100 rounded-lg p-3 inline-block">
-              <p className="text-[10px] uppercase font-bold text-primary-600 tracking-wider">Test Account Active</p>
-              <p className="text-xs font-medium text-primary-800 mt-1">
-                test.townhall@gmail.com / password123
-              </p>
-            </div>
-          )}
         </div>
 
         {/* Auth Card */}
