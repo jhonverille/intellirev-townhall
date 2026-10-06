@@ -20,6 +20,22 @@ export default function AuthPage() {
     fullName: "",
   });
 
+  const handleForgotPassword = async () => {
+    const email = formData.email.trim();
+    if (!email) {
+      setError("Enter your email address first, then click “Forgot password?”.");
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
+    setLoading(false);
+    if (error) setError(error.message);
+    else notify(`If an account exists for ${email}, a reset link is on its way.`, "info");
+  };
+
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -76,7 +92,7 @@ export default function AuthPage() {
               {!isLogin && (
                 <>
                   <div>
-                    <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-2">Full Name</label>
+                    <label className="block text-xs font-medium text-muted mb-2">Full Name</label>
                     <div className="relative group">
                       <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted group-focus-within:text-primary-500 transition-colors" />
                       <input
@@ -93,7 +109,7 @@ export default function AuthPage() {
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-2">Email Address</label>
+                <label className="block text-xs font-medium text-muted mb-2">Email Address</label>
                 <div className="relative group">
                   <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted group-focus-within:text-primary-500 transition-colors" />
                   <input
@@ -108,7 +124,14 @@ export default function AuthPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-2">Password</label>
+                <div className="mb-2 flex items-center justify-between">
+                  <label className="block text-xs font-medium text-muted">Password</label>
+                  {isLogin && (
+                    <button type="button" onClick={handleForgotPassword} disabled={loading} className="text-xs font-medium text-primary-600 hover:underline disabled:opacity-50">
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
                 <div className="relative group">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted group-focus-within:text-primary-500 transition-colors" />
                   <input

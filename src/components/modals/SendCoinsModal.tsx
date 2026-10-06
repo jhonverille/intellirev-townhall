@@ -69,15 +69,15 @@ export function SendCoinsModal() {
           {/* Current Balance Widget */}
           <div className="bg-primary-50 border border-primary-100/50 rounded-2xl p-4 flex justify-between items-center">
             <div>
-              <p className="text-2xs font-semibold text-primary-600 uppercase tracking-widest">Your Balance</p>
+              <p className="text-xs font-medium text-primary-600">Your Balance</p>
               <p className="text-xs text-muted mt-0.5">Available for transfer</p>
             </div>
-            <span className="text-2xl font-bold text-primary-700 font-mono">¢{balance.toLocaleString()}</span>
+            <span className="text-2xl font-bold text-primary-700 tabular-nums">¢{balance.toLocaleString()}</span>
           </div>
 
           {/* Recipient Selection */}
           <div>
-            <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1.5">Recipient *</label>
+            <label className="block text-xs font-medium text-muted mb-1.5">Recipient *</label>
             <select
               required
               value={recipientId}
@@ -87,7 +87,7 @@ export function SendCoinsModal() {
               <option value="">Select a colleague...</option>
               {allUsers.map((u) => (
                 <option key={u.id} value={u.id}>
-                  {u.full_name} ({u.email})
+                  {u.full_name}{u.job_title ? ` · ${u.job_title}` : ""}
                 </option>
               ))}
             </select>
@@ -95,9 +95,9 @@ export function SendCoinsModal() {
 
           {/* Amount Input */}
           <div>
-            <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1.5">Amount (Coins) *</label>
+            <label className="block text-xs font-medium text-muted mb-1.5">Amount (Coins) *</label>
             <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted font-semibold font-mono">¢</span>
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted font-semibold tabular-nums">¢</span>
               <input
                 type="number"
                 min="1"
@@ -106,7 +106,7 @@ export function SendCoinsModal() {
                 placeholder="0"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value === "" ? "" : Number(e.target.value))}
-                className="w-full bg-canvas border border-edge rounded-xl pl-8 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 font-mono text-fg"
+                className="w-full bg-canvas border border-edge rounded-xl pl-8 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 tabular-nums text-fg"
               />
             </div>
             {amount !== "" && amount > balance && (
@@ -118,7 +118,7 @@ export function SendCoinsModal() {
 
           {/* Note Input */}
           <div>
-            <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1.5">Personal Message</label>
+            <label className="block text-xs font-medium text-muted mb-1.5">Personal Message</label>
             <textarea
               placeholder="e.g. Thanks for the help on the roadmap!"
               rows={3}

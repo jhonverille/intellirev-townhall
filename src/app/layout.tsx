@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Geist } from "next/font/google";
 import { Toaster } from "@/components/Toaster";
 import "./globals.css";
 
-const inter = Inter({ subsets: ["latin"], display: "swap" });
+// Geist: a clean, contemporary sans with good screen rendering at UI sizes.
+const geist = Geist({ subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
   title: "Townhall - Internal Employee Network",
@@ -24,7 +25,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
-      <body className={inter.className}>
+      <body className={geist.className}>
         {children}
         <Toaster />
       </body>

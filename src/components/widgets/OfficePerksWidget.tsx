@@ -15,17 +15,8 @@ export function OfficePerksWidget() {
       <div className="p-5 border-b border-edge-soft flex justify-between items-center bg-canvas/50">
         <div>
           <h3 className="font-semibold text-fg">Office Perks</h3>
-          <p className="text-2xs text-muted font-semibold uppercase tracking-widest">Internal Movies &amp; Games</p>
+          <p className="text-xs text-muted font-medium">Internal Movies &amp; Games</p>
         </div>
-        {hasMorePerks && (
-          <button
-            onClick={loadMorePerks}
-            disabled={isLoadingMorePerks}
-            className="text-primary-600 text-xs font-semibold cursor-pointer hover:underline disabled:opacity-50"
-          >
-            {isLoadingMorePerks ? "Loading…" : "Explore All"}
-          </button>
-        )}
       </div>
       <div className="p-4 space-y-4">
         {perks.length === 0 && isDataLoading && <ListSkeleton rows={2} />}
@@ -56,12 +47,12 @@ export function OfficePerksWidget() {
               <p className="text-sm font-semibold text-fg leading-snug">{perk.title}</p>
               <div className="flex items-center gap-2 mt-0.5">
                 {purchases.includes(perk.id) ? (
-                  <span className="text-2xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-tighter">UNLOCKED</span>
+                  <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">Unlocked</span>
                 ) : (
-                  <span className="text-2xs font-bold text-primary-600 uppercase tracking-tighter">{perk.price} ¢</span>
+                  <span className="text-xs font-medium text-primary-600">{perk.price} ¢</span>
                 )}
                 <span className="text-faint">•</span>
-                <span className="text-2xs bg-surface-2 text-muted px-1.5 py-0.5 rounded font-semibold uppercase">{perk.content_type}</span>
+                <span className="text-xs bg-surface-2 text-muted px-1.5 py-0.5 rounded font-medium">{perk.content_type}</span>
               </div>
               {purchases.includes(perk.id) && (
                 <button
@@ -72,7 +63,7 @@ export function OfficePerksWidget() {
                     }
                   }}
                   title={perk.content_url ? `Open ${contentTypeLabel(perk.content_type).toLowerCase()}` : "Content URL not set — contact admin"}
-                  className={`mt-2 px-3 py-1 rounded-lg text-2xs font-bold uppercase tracking-widest transition-colors ${
+                  className={`mt-2 px-3 py-1 rounded-lg text-xs font-medium transition-colors${
                     perk.content_url
                       ? "bg-primary-600 hover:bg-primary-700 text-white cursor-pointer"
                       : "bg-surface-3 text-muted cursor-not-allowed"

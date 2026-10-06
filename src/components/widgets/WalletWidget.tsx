@@ -28,11 +28,11 @@ export function WalletWidget() {
         <div className="bg-primary-50 w-20 h-20 rounded-full mx-auto flex items-center justify-center mb-4 border-4 border-surface shadow-inner">
           <span className="text-2xl font-semibold text-primary-600">¢</span>
         </div>
-        <p className="text-muted text-xs uppercase font-semibold tracking-widest mb-1">Available Coins</p>
-        <h4 className="text-3xl font-bold text-fg mb-6 font-mono">{balance.toLocaleString()}</h4>
+        <p className="text-muted text-xs font-medium mb-1">Available Coins</p>
+        <h4 className="text-3xl font-bold text-fg mb-6 tabular-nums">{balance.toLocaleString()}</h4>
 
         <div className="space-y-3 mb-6 text-left">
-          <p className="text-2xs font-bold text-muted uppercase tracking-widest px-1">Recent Activity</p>
+          <p className="text-xs font-medium text-muted px-1">Recent Activity</p>
           {transactions.length === 0 && isDataLoading && (
             <div className="space-y-2">
               <Skeleton className="h-8 w-full rounded-lg" />
@@ -58,14 +58,14 @@ export function WalletWidget() {
             className="flex flex-col items-center justify-center p-3 bg-canvas hover:bg-surface-3 rounded-xl transition-all border border-edge-soft group"
           >
             <Send className="w-4 h-4 text-primary-500 mb-1 group-hover:scale-110 transition-transform" />
-            <span className="text-2xs font-semibold text-muted">SEND</span>
+            <span className="text-2xs font-semibold text-muted">Send</span>
           </button>
           <button 
             onClick={() => setActiveTab("wallet")}
             className="flex flex-col items-center justify-center p-3 bg-canvas hover:bg-surface-3 rounded-xl transition-all border border-edge-soft group"
           >
             <ShoppingBag className="w-4 h-4 text-primary-500 mb-1 group-hover:scale-110 transition-transform" />
-            <span className="text-2xs font-semibold text-muted">HISTORY</span>
+            <span className="text-2xs font-semibold text-muted">History</span>
           </button>
         </div>
       </div>

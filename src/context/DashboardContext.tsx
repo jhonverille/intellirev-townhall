@@ -4,7 +4,7 @@ import React, { createContext, useContext } from "react";
 import { Profile, Post, Perk, Department, DepartmentMember, LedgerLog, Notification, Comment, UserBadge, ReactionSummary } from "@/types";
 import type { User } from "@supabase/supabase-js";
 
-export type ActiveTab = 'feed' | 'profile' | 'departments' | 'saved_posts' | 'my_articles' | 'feed_recent' | 'feed_popular' | 'feed_discover' | 'wallet';
+export type ActiveTab = 'feed' | 'feed_popular' | 'saved_posts' | 'profile' | 'departments' | 'wallet';
 
 export interface DashboardContextValue {
   // Auth

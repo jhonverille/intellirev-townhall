@@ -43,7 +43,7 @@ export function PostReactionBar({ postId }: { postId: string }) {
  * immediately and it becomes usable without closing the popover.
  */
 export function StickerPicker({ postId, compact = false, onInsert, align = "center" }: {
-  /** Reaction target. Omit when using `onInsert` (text-insert mode). */
+  /** Reaction target. Omit when using `onInsert (text-insert mode). */
   postId?: string;
   compact?: boolean;
   /** When provided, picking a sticker inserts its :shortcode: instead of reacting. */
@@ -184,13 +184,13 @@ export function StickerPicker({ postId, compact = false, onInsert, align = "cent
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-semibold text-fg-2 truncate">{sticker.title}</p>
                         {sticker.shortcode && (
-                          <p className="text-2xs text-muted font-mono truncate">:{sticker.shortcode}:</p>
+                          <p className="text-2xs text-muted tabular-nums truncate">:{sticker.shortcode}:</p>
                         )}
                       </div>
                       <button
                         onClick={() => handlePurchase(sticker)}
                         disabled={isPurchasing === sticker.id || balance < sticker.price}
-                        className="text-2xs font-bold text-white bg-primary-600 hover:bg-primary-700 disabled:opacity-40 px-2 py-1 rounded-lg uppercase tracking-widest shrink-0 transition-colors"
+                        className="text-xs font-medium text-white bg-primary-600 hover:bg-primary-700 disabled:opacity-40 px-2 py-1 rounded-lg shrink-0 transition-colors"
                       >
                         {isPurchasing === sticker.id ? "…" : `${sticker.price}¢`}
                       </button>

@@ -63,7 +63,7 @@ export function DepartmentsSection() {
           {departments.length === 0 && (
             <div className="col-span-full py-16 text-center border-2 border-dashed border-edge rounded-2xl bg-surface">
               <Building2 className="w-10 h-10 text-faint mx-auto mb-3" />
-              <p className="text-muted font-semibold uppercase tracking-widest text-2xs">No departments configured yet.</p>
+              <p className="text-muted font-medium text-xs">No departments configured yet.</p>
               <p className="text-muted text-xs mt-1">Ask an admin to create departments in the Admin Panel.</p>
             </div>
           )}
@@ -82,7 +82,7 @@ export function DepartmentsSection() {
                     <div>
                       <h3 className="font-semibold text-fg text-base flex items-center gap-2">
                         {dept.name}
-                        {isMyDept && <span className="text-2xs font-bold bg-primary-100 text-primary-700 px-1.5 py-0.5 rounded uppercase tracking-widest">MY DEPT</span>}
+                        {isMyDept && <span className="text-xs font-medium bg-primary-100 text-primary-700 px-1.5 py-0.5 rounded">MY DEPT</span>}
                       </h3>
                       <p className="text-xs text-muted mt-0.5 line-clamp-2">{dept.description || "No description."}</p>
                     </div>
@@ -91,9 +91,9 @@ export function DepartmentsSection() {
                   <div className="flex items-center justify-between pt-3 border-t border-edge-soft">
                     <div className="flex items-center gap-1.5">
                       <Crown className="w-3 h-3 text-amber-500" />
-                      <span className="text-2xs font-semibold text-fg-2 uppercase tracking-wider">{dept.head?.full_name || "No Head Assigned"}</span>
+                      <span className="text-xs font-medium text-fg-2">{dept.head?.full_name || "No Head Assigned"}</span>
                     </div>
-                    {isPending && <span className="text-2xs font-bold bg-amber-100 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 px-1.5 py-0.5 rounded uppercase tracking-widest">Pending</span>}
+                    {isPending && <span className="text-xs font-medium bg-amber-100 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 px-1.5 py-0.5 rounded">Pending</span>}
                   </div>
                 </div>
               </div>
@@ -152,7 +152,7 @@ export function DepartmentsSection() {
                         {member.user?.full_name}
                         {member.role === "head" && <Crown className="w-3 h-3 text-amber-500" />}
                       </p>
-                      <p className="text-2xs text-muted uppercase font-semibold tracking-wider">{member.user?.job_title || member.user?.role}</p>
+                      <p className="text-xs text-muted font-medium">{member.user?.job_title || member.user?.role}</p>
                     </div>
                   </div>
                   {(myMembership?.role === "head" && myMembership?.department_id === selectedDept.id && member.user?.id !== user?.id) && (
@@ -178,7 +178,7 @@ export function DepartmentsSection() {
                         </div>
                         <div>
                           <p className="text-sm font-semibold text-fg">{member.user?.full_name}</p>
-                          <p className="text-2xs text-muted uppercase font-semibold tracking-wider">{member.user?.job_title || member.user?.role}</p>
+                          <p className="text-xs text-muted font-medium">{member.user?.job_title || member.user?.role}</p>
                         </div>
                       </div>
                       <div className="flex gap-2">

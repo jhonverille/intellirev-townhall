@@ -45,7 +45,7 @@ export function ShareModal() {
 
       if (!insertError && newPost) {
         // Functional update: handleShare has just bumped shares_count, and a
-        // spread of the captured `posts` would overwrite that change.
+        // spread of the captured `posts would overwrite that change.
         setPosts((prev) => [newPost as any, ...prev]);
         await handleShare(shareModalPost.id);
       } else {
@@ -82,7 +82,7 @@ export function ShareModal() {
 
         {/* Comment Field */}
         <div className="px-6 pt-4">
-          <p className="text-2xs font-bold text-muted uppercase tracking-widest mb-2">Add a comment (optional)</p>
+          <p className="text-xs font-medium text-muted mb-2">Add a comment (optional)</p>
           <textarea
             value={shareComment}
             onChange={(e) => setShareComment(e.target.value)}
@@ -110,15 +110,6 @@ export function ShareModal() {
                 <Share2 className="w-4 h-4" /> Share to Feed
               </>
             )}
-          </button>
-          <button
-            onClick={() => {
-              navigator.clipboard.writeText(`${window.location.origin}/post/${shareModalPost.id}`);
-              setShareModalPost(null);
-            }}
-            className="flex-1 bg-surface-2 hover:bg-surface-3 text-fg-2 py-2.5 rounded-xl text-sm font-semibold transition-all active:scale-95 flex items-center justify-center gap-2"
-          >
-            📋 Copy Link
           </button>
         </div>
     </Modal>

@@ -95,7 +95,7 @@ export function PostImageModal() {
             {/* Comments List */}
             <div className="px-5 py-4 space-y-5">
               {isLoading && (
-                <p className="text-center text-2xs text-muted font-semibold uppercase tracking-widest animate-pulse">Loading comments...</p>
+                <p className="text-center text-xs text-muted font-medium animate-pulse">Loading comments...</p>
               )}
 
               {!isLoading && postComments.length === 0 && (
@@ -318,7 +318,7 @@ export function PostImageModal() {
           {/* Comments List */}
           <div className="px-5 py-4 space-y-5">
             {isLoading && (
-              <p className="text-center text-2xs text-muted font-semibold uppercase tracking-widest animate-pulse">Loading comments...</p>
+              <p className="text-center text-xs text-muted font-medium animate-pulse">Loading comments...</p>
             )}
 
             {!isLoading && postComments.length === 0 && (

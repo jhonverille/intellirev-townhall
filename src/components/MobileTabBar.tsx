@@ -4,7 +4,7 @@ import { Bookmark, Newspaper, User, Users, Wallet } from "lucide-react";
 import { useDashboard, type ActiveTab } from "@/context/DashboardContext";
 import { cn } from "@/lib/cn";
 
-const FEED_TABS: ActiveTab[] = ["feed", "feed_recent", "feed_popular", "feed_discover", "my_articles"];
+const FEED_TABS: ActiveTab[] = ["feed", "feed_popular"];
 
 /** Bottom navigation for screens below `lg`, where the sidebar is hidden. */
 export function MobileTabBar() {

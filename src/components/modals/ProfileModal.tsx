@@ -76,7 +76,7 @@ export function ProfileModal() {
               <BadgeChip badge={selectedProfile.featured_badge} size="sm" iconOnly />
             )}
           </h2>
-          <p className="text-xs font-semibold text-muted uppercase tracking-widest mt-1">
+          <p className="text-xs font-medium text-muted mt-1">
             {selectedProfile.job_title || selectedProfile.role}
             {selectedProfile.department && <span className="ml-1">• {selectedProfile.department}</span>}
           </p>
@@ -89,7 +89,7 @@ export function ProfileModal() {
             </div>
           )}
           {selectedProfile.location && (
-            <p className="text-2xs font-semibold text-muted uppercase tracking-widest mt-1 flex items-center justify-center gap-1">
+            <p className="text-xs font-medium text-muted mt-1 flex items-center justify-center gap-1">
               <MapPin className="w-3 h-3" /> {selectedProfile.location}
             </p>
           )}
@@ -97,10 +97,10 @@ export function ProfileModal() {
           <div className="mt-4 p-4 bg-canvas border border-edge-soft rounded-xl text-left space-y-4">
             {selectedProfile.skills && (
               <div>
-                <p className="text-2xs text-muted font-semibold uppercase tracking-widest mb-1">Skills</p>
+                <p className="text-xs text-muted font-medium mb-1">Skills</p>
                 <div className="flex flex-wrap gap-1">
                   {selectedProfile.skills.split(",").map((s: string, i: number) => (
-                    <span key={i} className="bg-surface text-primary-600 border border-edge text-2xs font-semibold px-1.5 py-0.5 rounded uppercase tracking-wider">
+                    <span key={i} className="bg-surface text-primary-600 border border-edge text-xs font-medium px-1.5 py-0.5 rounded">
                       {s.trim()}
                     </span>
                   ))}
@@ -109,10 +109,10 @@ export function ProfileModal() {
             )}
             {selectedProfile.interests && (
               <div>
-                <p className="text-2xs text-muted font-semibold uppercase tracking-widest mb-1">Interests</p>
+                <p className="text-xs text-muted font-medium mb-1">Interests</p>
                 <div className="flex flex-wrap gap-1">
                   {selectedProfile.interests.split(",").map((s: string, i: number) => (
-                    <span key={i} className="bg-surface text-emerald-600 dark:text-emerald-400 border border-edge text-2xs font-semibold px-1.5 py-0.5 rounded uppercase tracking-wider">
+                    <span key={i} className="bg-surface text-emerald-600 dark:text-emerald-400 border border-edge text-xs font-medium px-1.5 py-0.5 rounded">
                       {s.trim()}
                     </span>
                   ))}
@@ -120,7 +120,7 @@ export function ProfileModal() {
               </div>
             )}
             <div>
-              <p className="text-2xs text-muted font-semibold uppercase tracking-widest mb-1">Bio</p>
+              <p className="text-xs text-muted font-medium mb-1">Bio</p>
               <p className="text-xs font-medium text-fg-2 leading-relaxed">
                 {selectedProfile.bio || "Employee details will be updated soon."}
               </p>

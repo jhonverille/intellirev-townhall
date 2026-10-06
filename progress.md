@@ -9,7 +9,17 @@ UI/design overhaul: "more modern, clean, professional, smooth" (requested 2026-1
 3b. Codemods (scratchpad/codemod-design.mjs, codemod-status.mjs + hover fixup): slate→tokens, weights, 11px floor, 3xl→2xl, indigo→primary, alert()→notify(), status tints get dark: variants — done (1458 + 84 + 9 replacements; 0 slate/gray/indigo left)
 4. Components — done: NavItem (button, primary, focus), ThemeToggle, MobileTabBar (lg:hidden bottom bar), Toaster + lib/notify, ui/Modal (Escape, overlay, focus, scroll lock; onClose via ref) adopted by SendCoins/Share/ListExchangeItem/Profile modals, ui/Avatar, ui/Skeleton (+PostSkeleton/ListSkeleton), lib/cn. page.tsx: header (sticky blur, mobile search, aria-labels, Avatar), sidebar sections Feed/Workspace + collapsed "Coming soon", isDataLoading flag (try/finally in fetchData) → skeletons in NewsFeed/Wallet/Perks/Network widgets, PostImageModal Escape + aria-labels, admin Escape handler + dialog animations.
 5. Verify — done: `npm test` green (lint, db 25/25, build, Playwright 4/4). Screenshots light+dark+phone reviewed. "Dimmed sub-items" was a fullPage-capture artifact (Chromium replays entrance animations) — see lessons-learned. Real bug found via element shot: `.overline` class collided with Tailwind's overline utility → renamed `.eyebrow`. ThemeToggle added to login page.
-6. Commit — pending (single commit "Redesign UI: design tokens, dark mode, …")
+6. Commit — done 4d0e949 (pushed)
+
+## Pass 2 (2026-10-06, user: "still hard and clunky… especially My Profile; add relevant features; flag irrelevant ones")
+- Accounts question answered: 4 real accounts (2 admin: test.ehr.employee@gmail.com, qa.admin.badges@townhall.test; 2 employee). Passwords unrecoverable (hashed); recovery via magic link / SQL crypt() / new signup + SQL promote.
+- User approved removing: 9 Coming-soon stubs, Recent Updates, Discover Posts, My Articles, sidebar Coin Balance card (→ Leaderboard), Copy Link share, big Good Morning card (→ compact greeting), duplicate Explore All.
+- Done: Geist font; svg.lucide stroke 1.75; codemod-type.mjs (text-2xs+uppercase → text-xs normal-case medium; font-mono → tabular-nums; 79 changes); LeaderboardWidget; ProfileSection rewrite (cover, stats, completeness meter, tabs About/Collection/Connections/Activity/Account with change-password + sign out); Forgot password on login → /reset-password page (public in middleware); ActiveTab narrowed; migration 20261006120000_remove_stub_feature_flags.sql (NOT yet pushed — user runs `npx supabase db push --linked --yes`); 2 new Playwright tests.
+- Second de-shout pass (text-xs + uppercase, 57 labels) + literal uppercase strings (SEND/HISTORY/LIST ITEM/UNLOCKED) + "ONLINE: role" pill removed.
+- Bug found & fixed: profiles list query selected non-existent `email` column → request failed silently → Send Coins recipient list and Leaderboard were empty. Query now selects id, full_name, job_title, role, avatar_url, balance, is_active.
+- Verify — done: `npm test` green (lint, db 25/25, build, Playwright 5/5). v3 screenshots: leaderboard populated, labels normal-case, profile page verified light+dark.
+- Commit — pending.
+- User must add http://localhost:3000/reset-password (and the deployed URL later) to Supabase Auth → URL Configuration → Redirect URLs for the reset email to work.
 
 ## Audit findings driving the design (verified by sub-agent, file:line in its report)
 - animate-in classes (17) are dead: tailwindcss-animate not installed → install it

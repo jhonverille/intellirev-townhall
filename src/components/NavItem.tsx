@@ -61,7 +61,7 @@ export function NavItem({
           {icon}
         </span>
         <span className="truncate">{label}</span>
-        {isStub && <span className="ml-auto text-2xs font-semibold uppercase tracking-widest text-faint">Soon</span>}
+        {isStub && <span className="ml-auto text-xs font-medium text-faint">Soon</span>}
       </button>
       {expandable && (
         <button

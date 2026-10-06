@@ -84,7 +84,7 @@ export function ListExchangeItemModal() {
         ) : (
           <form onSubmit={handleSubmit} className="p-6 space-y-5">
             <div>
-              <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-2">
+              <label className="block text-xs font-medium text-muted mb-2">
                 Item to sell *
               </label>
               <div className="space-y-2 max-h-56 overflow-y-auto">
@@ -110,7 +110,7 @@ export function ListExchangeItemModal() {
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold text-fg truncate">{item.content?.title}</p>
-                        <p className="text-2xs text-muted uppercase font-semibold tracking-widest">
+                        <p className="text-xs text-muted font-medium">
                           {item.content?.content_type}
                         </p>
                       </div>
@@ -121,11 +121,11 @@ export function ListExchangeItemModal() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1.5">
+              <label className="block text-xs font-medium text-muted mb-1.5">
                 Your price (HR Coins) *
               </label>
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted font-semibold font-mono">¢</span>
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted font-semibold tabular-nums">¢</span>
                 <input
                   type="number"
                   required

@@ -8,6 +8,7 @@ import { test, expect } from "@playwright/test";
 test("login page renders without a role picker or shared credentials", async ({ page }) => {
   await page.goto("/login");
   await expect(page.getByRole("button", { name: "Sign In" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Forgot password?" })).toBeVisible();
 
   // Switch to the sign-up form: it used to offer "Admin / HR" as a role.
   // The page is statically prerendered, so a click can land before React has
@@ -32,6 +33,15 @@ test("logged-out visitors are redirected from protected pages", async ({ page })
     await page.goto(path);
     await expect(page).toHaveURL(/\/login$/);
   }
+});
+
+test("password reset page is reachable while logged out", async ({ page }) => {
+  // The recovery email lands here, before any session exists, so the middleware
+  // must not bounce it to /login. Without a valid link it explains the problem.
+  await page.goto("/reset-password");
+  await expect(page).toHaveURL(/\/reset-password$/);
+  await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
+  await expect(page.getByText("This reset link is invalid or has expired.")).toBeVisible({ timeout: 10_000 });
 });
 
 test("middleware cannot be skipped with the x-middleware-subrequest header", async ({ request, baseURL }) => {

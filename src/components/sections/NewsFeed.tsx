@@ -55,17 +55,6 @@ export function NewsFeed() {
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
   const [editContent, setEditContent] = useState("");
 
-  // Discover shuffle is computed separately so it only re-runs when `posts`
-  // changes — not on unrelated state changes like saving/liking a post.
-  const shuffledPosts = useMemo(() => {
-    const base = [...posts];
-    for (let i = base.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [base[i], base[j]] = [base[j], base[i]];
-    }
-    return base;
-  }, [posts]);
-
   const filteredPosts = useMemo(() => {
     if (activeTab === "saved_posts") {
       return posts.filter((p) => savedPostIds.has(p.id));
@@ -73,29 +62,33 @@ export function NewsFeed() {
     if (activeTab === "feed_popular") {
       return [...posts].sort((a, b) => (b.likes_count || 0) - (a.likes_count || 0));
     }
-    if (activeTab === "feed_discover") {
-      return shuffledPosts;
-    }
-    if (activeTab === "my_articles") {
-      return posts.filter((p) => p.author_id === user?.id);
-    }
     return posts;
-  }, [posts, activeTab, savedPostIds, user?.id, shuffledPosts]);
+  }, [posts, activeTab, savedPostIds]);
+
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const heading =
+    activeTab === "saved_posts" ? "Saved posts" : activeTab === "feed_popular" ? "Popular this week" : null;
 
   return (
     <>
-      {/* Welcome Card */}
-      <div className="bg-surface rounded-2xl border border-edge p-6 shadow-sm flex items-center justify-between">
+      {/* Compact page heading: the greeting on the main feed, the tab name elsewhere. */}
+      <div className="flex items-end justify-between gap-4 px-1">
         <div>
-          <h2 className="text-2xl font-semibold text-fg tracking-tight">
-            Good Morning, <span className="text-primary-600">{profile?.full_name?.split(" ")[0] || "Employee"}</span> 👋
+          <h2 className="text-xl font-semibold tracking-tight text-fg">
+            {heading ?? (
+              <>
+                {greeting}, {profile?.full_name?.split(" ")[0] || "there"}
+              </>
+            )}
           </h2>
-          <p className="text-muted mt-1">Ready to explore what&apos;s new in the office today?</p>
-        </div>
-        <div className="hidden sm:block">
-          <div className="bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 px-3 py-1 rounded-full text-2xs font-bold border border-emerald-100 dark:border-emerald-500/30 tracking-tighter uppercase">
-            ONLINE: {profile?.role || "STAKEHOLDER"}
-          </div>
+          <p className="mt-0.5 text-sm text-muted">
+            {activeTab === "saved_posts"
+              ? "Posts you bookmarked to come back to."
+              : activeTab === "feed_popular"
+                ? "The most-liked posts across the company."
+                : "Here’s what’s new across the company."}
+          </p>
         </div>
       </div>
 
@@ -167,7 +160,7 @@ export function NewsFeed() {
 
         {filteredPosts.length === 0 && posts.length > 0 && (
           <div className="bg-surface rounded-2xl border border-edge p-12 text-center shadow-sm">
-            <p className="text-muted font-medium font-semibold uppercase tracking-widest text-2xs">No matches found in this category.</p>
+            <p className="text-muted font-medium font-medium text-xs">No matches found in this category.</p>
           </div>
         )}
 
@@ -523,10 +516,10 @@ export function NewsFeed() {
                       </div>
                     ))}
                     {isCommentLoading[post.id] && (
-                      <p className="text-center text-2xs text-muted font-semibold uppercase tracking-widest animate-pulse">Loading comments...</p>
+                      <p className="text-center text-xs text-muted font-medium animate-pulse">Loading comments...</p>
                     )}
                     {expandedComments[post.id].length === 0 && !isCommentLoading[post.id] && (
-                      <p className="text-center text-2xs text-muted font-semibold uppercase tracking-widest py-2">No comments yet — be the first!</p>
+                      <p className="text-center text-xs text-muted font-medium py-2">No comments yet — be the first!</p>
                     )}
                   </div>
                   <div className="flex gap-3">

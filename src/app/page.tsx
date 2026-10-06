@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { MobileTabBar } from "@/components/MobileTabBar";
+import { LeaderboardWidget } from "@/components/widgets/LeaderboardWidget";
 import { Avatar } from "@/components/ui/Avatar";
 import { cn } from "@/lib/cn";
 import {
@@ -53,19 +54,14 @@ const PAGE_SIZE = 10;
 const PERKS_PAGE_SIZE = 4;
 
 // The server query that backs each feed tab. Page 0 and "Load More" must use the
-// same query, so `posts` is reloaded whenever the active tab's query changes.
-// feed / feed_recent / feed_discover share "latest" (Discover shuffles client-side).
-type FeedQuery = "latest" | "popular" | "mine" | "saved";
+// same query, so `posts is reloaded whenever the active tab's query changes.
+type FeedQuery = "latest" | "popular" | "saved";
 const feedQueryFor = (tab: ActiveTab): FeedQuery | null => {
   switch (tab) {
     case "feed":
-    case "feed_recent":
-    case "feed_discover":
       return "latest";
     case "feed_popular":
       return "popular";
-    case "my_articles":
-      return "mine";
     case "saved_posts":
       return "saved";
     default:
@@ -279,7 +275,15 @@ export default function Dashboard() {
       const { data: fullLedgerData } = await supabase.from("ledger").select("*").eq("user_id", uid).order("created_at", { ascending: false });
       if (fullLedgerData) setAllTransactions(fullLedgerData as LedgerLog[]);
 
-      const { data: usersData } = await supabase.from("profiles").select("id, full_name, email, job_title").neq("id", uid).eq("is_active", true).order("full_name");
+      // profiles has no email column; selecting one made this whole request fail,
+      // which left the recipient picker and leaderboard empty.
+      const { data: usersData, error: usersError } = await supabase
+        .from("profiles")
+        .select("id, full_name, job_title, role, avatar_url, balance, is_active")
+        .neq("id", uid)
+        .eq("is_active", true)
+        .order("full_name");
+      if (usersError) console.error("profiles list:", usersError.message);
       if (usersData) setAllUsers(usersData as Profile[]);
 
       const { data: networkData } = await supabase.from("connections").select(CONNECTION_SELECT).or(`requester_id.eq.${uid},recipient_id.eq.${uid}`);
@@ -353,7 +357,7 @@ export default function Dashboard() {
 
   /**
    * Fetches reaction breakdowns for a batch of posts in one round trip and MERGES them into
-   * postReactions. Never replace: loadMorePosts appends to `posts`, so replacing the whole map
+   * postReactions. Never replace: loadMorePosts appends to `posts, so replacing the whole map
    * would blank page 1's reactions the moment page 2 loads.
    */
   const fetchReactionSummaries = async (postIds: string[]) => {
@@ -376,7 +380,6 @@ export default function Dashboard() {
     const to = from + PAGE_SIZE - 1;
 
     let query = supabase.from("posts").select(POST_SELECT);
-    if (q === "mine") query = query.eq("author_id", user!.id);
     if (q === "saved") {
       const savedArr = Array.from(savedPostIds);
       if (savedArr.length === 0) return [];
@@ -695,10 +698,7 @@ export default function Dashboard() {
   };
 
   const handleShare = async (postId: string) => {
-    if (sharedPostIds.has(postId)) {
-      if (typeof navigator !== "undefined" && navigator.clipboard) navigator.clipboard.writeText(`${window.location.origin}/post/${postId}`);
-      setShareModalPost(null); return;
-    }
+    if (sharedPostIds.has(postId)) { setShareModalPost(null); return; }
     try {
       // The update_post_shares_count trigger increments posts.shares_count server-side,
       // so only mirror it locally — calling increment_shares_count too double-counted.
@@ -707,7 +707,6 @@ export default function Dashboard() {
         setPosts((prev) => prev.map((p) => p.id === postId ? { ...p, shares_count: (p.shares_count || 0) + 1 } : p));
         setSharedPostIds((prev) => new Set([...Array.from(prev), postId]));
       }
-      if (typeof navigator !== "undefined" && navigator.clipboard) await navigator.clipboard.writeText(`${window.location.origin}/post/${postId}`);
     } catch (err) { console.error("Share error:", err); } finally { setShareModalPost(null); }
   };
 
@@ -960,13 +959,13 @@ export default function Dashboard() {
                   <div className="space-y-4">
                     {searchResults.profiles.length > 0 && (
                       <div>
-                        <p className="px-3 py-1 text-2xs font-bold text-muted uppercase tracking-widest">Colleagues</p>
+                        <p className="px-3 py-1 text-xs font-medium text-muted">Colleagues</p>
                         {searchResults.profiles.map((p: any) => (
                           <div key={p.id} onClick={() => { setSelectedProfile(p); setIsSearchOpen(false); setSearchQuery(""); }} className="flex items-center gap-3 p-2 hover:bg-surface-2 rounded-xl cursor-pointer group transition-colors">
                             <div className="w-10 h-10 bg-primary-50 rounded-full flex items-center justify-center text-sm font-semibold text-primary-700 border border-primary-100 group-hover:bg-primary-600 group-hover:text-white transition-colors">{p.full_name?.charAt(0)}</div>
                             <div>
                               <p className="text-sm font-semibold text-fg">{p.full_name}</p>
-                              <p className="text-2xs text-muted font-medium uppercase tracking-tight">{p.job_title || p.role}</p>
+                              <p className="text-xs text-muted font-medium">{p.job_title || p.role}</p>
                             </div>
                           </div>
                         ))}
@@ -974,10 +973,10 @@ export default function Dashboard() {
                     )}
                     {searchResults.posts.length > 0 && (
                       <div>
-                        <p className="px-3 py-1 text-2xs font-bold text-muted uppercase tracking-widest">Feed Discussions</p>
+                        <p className="px-3 py-1 text-xs font-medium text-muted">Feed Discussions</p>
                         {searchResults.posts.map((post: any) => (
                           <div key={post.id} className="p-2 hover:bg-surface-2 rounded-xl cursor-pointer group transition-colors border border-transparent hover:border-edge-soft mb-1">
-                            <div className="flex items-center gap-2 mb-1"><FileText className="w-3 h-3 text-primary-500" /><span className="text-2xs font-semibold text-muted uppercase">{post.author?.full_name}</span></div>
+                            <div className="flex items-center gap-2 mb-1"><FileText className="w-3 h-3 text-primary-500" /><span className="text-xs font-medium text-muted">{post.author?.full_name}</span></div>
                             <p className="text-xs text-fg-2 line-clamp-2 pl-5">{post.content}</p>
                           </div>
                         ))}
@@ -985,7 +984,7 @@ export default function Dashboard() {
                     )}
                     {(searchResults.perks.length > 0 || searchResults.marketplace.length > 0) && (
                       <div>
-                        <p className="px-3 py-1 text-2xs font-bold text-muted uppercase tracking-widest">Marketplace & Perks</p>
+                        <p className="px-3 py-1 text-xs font-medium text-muted">Marketplace & Perks</p>
                         {[...searchResults.perks, ...searchResults.marketplace].map((item: any, idx: number) => (
                           <div key={idx} className="flex items-center justify-between p-2 hover:bg-surface-2 rounded-xl cursor-pointer transition-colors">
                             <div className="flex items-center gap-3"><div className="w-8 h-8 bg-primary-50 rounded flex items-center justify-center text-primary-600"><Package className="w-4 h-4" /></div><p className="text-xs font-semibold text-fg">{item.title || item.name}</p></div>
@@ -995,7 +994,7 @@ export default function Dashboard() {
                       </div>
                     )}
                     {searchResults.profiles.length === 0 && searchResults.posts.length === 0 && searchResults.perks.length === 0 && searchResults.marketplace.length === 0 && (
-                      <div className="p-8 text-center text-muted"><p className="text-xs font-semibold uppercase tracking-widest">No results found for &ldquo;{searchQuery}&rdquo;</p></div>
+                      <div className="p-8 text-center text-muted"><p className="text-xs font-medium">No results found for &ldquo;{searchQuery}&rdquo;</p></div>
                     )}
                   </div>
                 )}
@@ -1031,11 +1030,11 @@ export default function Dashboard() {
                 <div className="absolute top-full right-0 mt-3 w-80 bg-surface rounded-2xl border border-edge shadow-2xl z-[60] overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
                   <div className="p-4 border-b border-edge-soft flex justify-between items-center bg-canvas/50">
                     <h3 className="font-semibold text-fg text-sm">Notifications</h3>
-                    <button onClick={markAllNotificationsAsRead} className="text-2xs font-semibold text-primary-600 hover:underline uppercase tracking-widest">Mark all as read</button>
+                    <button onClick={markAllNotificationsAsRead} className="text-xs font-medium text-primary-600 hover:underline">Mark all as read</button>
                   </div>
                   <div className="max-h-96 overflow-y-auto">
                     {notifications.length === 0 && (
-                      <div className="p-8 text-center text-muted"><Bell className="w-8 h-8 mx-auto mb-2 opacity-20" /><p className="text-xs font-semibold uppercase tracking-widest">No notifications yet</p></div>
+                      <div className="p-8 text-center text-muted"><Bell className="w-8 h-8 mx-auto mb-2 opacity-20" /><p className="text-xs font-medium">No notifications yet</p></div>
                     )}
                     {notifications.map((n: Notification) => (
                       <div
@@ -1060,13 +1059,13 @@ export default function Dashboard() {
                             <div className="flex gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
                               <button
                                 onClick={() => { handleAccept(n.source_id!); markAllNotificationsAsRead(); }}
-                                className="flex items-center gap-1 px-3 py-1 bg-primary-600 hover:bg-primary-700 text-white text-2xs font-bold uppercase tracking-widest rounded-lg transition-colors"
+                                className="flex items-center gap-1 px-3 py-1 bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium rounded-lg transition-colors"
                               >
                                 <Check className="w-3 h-3" /> Accept
                               </button>
                               <button
                                 onClick={() => { handleDecline(n.source_id!); }}
-                                className="flex items-center gap-1 px-3 py-1 bg-surface-3 hover:bg-edge text-fg-2 text-2xs font-bold uppercase tracking-widest rounded-lg transition-colors"
+                                className="flex items-center gap-1 px-3 py-1 bg-surface-3 hover:bg-edge text-fg-2 text-xs font-medium rounded-lg transition-colors"
                               >
                                 <X className="w-3 h-3" /> Decline
                               </button>
@@ -1105,64 +1104,22 @@ export default function Dashboard() {
           <aside className="lg:col-span-3 space-y-6 hidden lg:block">
             <nav aria-label="Sections" className="bg-surface rounded-2xl border border-edge p-3 shadow-sm select-none space-y-1 lg:sticky lg:top-[4.25rem]">
               <p className="eyebrow px-3 pb-1 pt-1">Feed</p>
-              {appFeatures["news_feed"] !== false && (
-                <>
-                  <NavItem icon={<Newspaper className="w-5 h-5" />} label="News Feed" active={activeTab === "feed"} onClick={() => setActiveTab("feed")} expandable expanded={expandedMenus["news_feed"]} onToggleExpand={() => setExpandedMenus((prev) => ({ ...prev, news_feed: !prev.news_feed }))} />
-                  {expandedMenus["news_feed"] && (
-                    <div className="ml-5 border-l border-edge-soft pl-1 my-1 flex flex-col gap-0.5 animate-in fade-in slide-in-from-top-1 duration-200">
-                      {appFeatures["recent_updates"] !== false && <NavItem isChild icon={<Clock className="w-4 h-4" />} label="Recent Updates" active={activeTab === "feed_recent"} onClick={() => setActiveTab("feed_recent")} />}
-                      {appFeatures["popular_posts"] !== false && <NavItem isChild icon={<BarChart2 className="w-4 h-4" />} label="Popular Posts" active={activeTab === "feed_popular"} onClick={() => setActiveTab("feed_popular")} />}
-                      {appFeatures["discover_posts"] !== false && <NavItem isChild icon={<Compass className="w-4 h-4" />} label="Discover Posts" active={activeTab === "feed_discover"} onClick={() => setActiveTab("feed_discover")} />}
-                    </div>
-                  )}
-                </>
-              )}
-              {appFeatures["my_articles"] !== false && <NavItem icon={<FileText className="w-5 h-5" />} label="My Articles" active={activeTab === "my_articles"} onClick={() => setActiveTab("my_articles")} />}
-              {appFeatures["saved_posts"] !== false && <NavItem icon={<Bookmark className="w-5 h-5" />} label="Saved Posts" active={activeTab === "saved_posts"} onClick={() => setActiveTab("saved_posts")} />}
+              {appFeatures["news_feed"] !== false && <NavItem icon={<Newspaper className="w-5 h-5" />} label="News Feed" active={activeTab === "feed"} onClick={() => setActiveTab("feed")} />}
+              {appFeatures["popular_posts"] !== false && <NavItem icon={<BarChart2 className="w-5 h-5" />} label="Popular" active={activeTab === "feed_popular"} onClick={() => setActiveTab("feed_popular")} />}
+              {appFeatures["saved_posts"] !== false && <NavItem icon={<Bookmark className="w-5 h-5" />} label="Saved" active={activeTab === "saved_posts"} onClick={() => setActiveTab("saved_posts")} />}
 
               <p className="eyebrow px-3 pb-1 pt-4">Workspace</p>
               {appFeatures["people"] !== false && <NavItem icon={<User className="w-5 h-5" />} label="My Profile" active={activeTab === "profile"} onClick={() => setActiveTab("profile")} />}
               {appFeatures["departments"] !== false && <NavItem icon={<Users className="w-5 h-5" />} label="Departments" active={activeTab === "departments"} onClick={() => { setActiveTab("departments"); setSelectedDept(null); }} />}
               {appFeatures["wallet"] !== false && <NavItem icon={<Wallet className="w-5 h-5" />} label="Wallet" active={activeTab === "wallet"} onClick={() => setActiveTab("wallet")} />}
-
-              {/* Unbuilt sections stay discoverable without cluttering the nav. */}
-              <button
-                type="button"
-                onClick={() => setExpandedMenus((prev) => ({ ...prev, coming_soon: !prev.coming_soon }))}
-                aria-expanded={!!expandedMenus["coming_soon"]}
-                className="mt-4 flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left transition-colors hover:bg-surface-2"
-              >
-                <span className="eyebrow">Coming soon</span>
-                <ChevronDown className={cn("h-3.5 w-3.5 text-muted transition-transform duration-200", expandedMenus["coming_soon"] && "rotate-180")} aria-hidden />
-              </button>
-              {expandedMenus["coming_soon"] && (
-                <div className="animate-in fade-in slide-in-from-top-1 duration-200">
-                  {appFeatures["memories"] !== false && <NavItem icon={<ImageIcon className="w-5 h-5" />} label="Memories" />}
-                  {appFeatures["pages"] !== false && <NavItem icon={<Flag className="w-5 h-5" />} label="Pages" />}
-                  {appFeatures["events"] !== false && <NavItem icon={<Calendar className="w-5 h-5" />} label="Events" />}
-                  {appFeatures["watch"] !== false && <NavItem icon={<Tv className="w-5 h-5" />} label="Watch" />}
-                  {appFeatures["blogs"] !== false && <NavItem icon={<Rss className="w-5 h-5" />} label="Blogs" />}
-                  {appFeatures["marketplace"] !== false && <NavItem icon={<Store className="w-5 h-5" />} label="Marketplace" />}
-                  {appFeatures["funding"] !== false && <NavItem icon={<BadgeDollarSign className="w-5 h-5" />} label="Funding" />}
-                  {appFeatures["jobs"] !== false && <NavItem icon={<Briefcase className="w-5 h-5" />} label="Jobs" />}
-                  {appFeatures["movies"] !== false && <NavItem icon={<Film className="w-5 h-5" />} label="Movies" />}
-                </div>
-              )}
             </nav>
 
-            <div className="bg-brand-gradient rounded-2xl p-6 text-white shadow-lg overflow-hidden relative">
-              <div className="relative z-10">
-                <p className="text-primary-100 text-sm opacity-80 mb-1">Coin Balance</p>
-                <h3 className="text-3xl font-semibold mb-4 font-mono">¢{balance.toLocaleString()}</h3>
-                <button onClick={() => setActiveTab("wallet")} className="w-full bg-surface/20 hover:bg-surface/30 backdrop-blur-md text-white py-2 rounded-xl text-sm font-medium transition-all">View History</button>
-              </div>
-              <div className="absolute -right-4 -bottom-4 opacity-20 transform rotate-12"><Trophy className="w-32 h-32" /></div>
-            </div>
+            <LeaderboardWidget />
           </aside>
 
           {/* --- Main Content --- */}
           <main className="lg:col-span-6 space-y-6">
-            {(activeTab === "feed" || activeTab === "feed_recent" || activeTab === "feed_popular" || activeTab === "feed_discover" || activeTab === "saved_posts" || activeTab === "my_articles") && <NewsFeed />}
+            {(activeTab === "feed" || activeTab === "feed_popular" || activeTab === "saved_posts") && <NewsFeed />}
             {activeTab === "profile" && <ProfileSection />}
             {activeTab === "departments" && <DepartmentsSection />}
             {activeTab === "wallet" && <WalletSection />}
@@ -1179,16 +1136,16 @@ export default function Dashboard() {
                 <div className="flex justify-between items-center mb-4">
                   <div>
                     <h3 className="font-semibold text-fg text-sm">Employee Exchange</h3>
-                    <p className="text-2xs text-muted font-semibold uppercase tracking-widest">User-posted Items</p>
+                    <p className="text-xs text-muted font-medium">User-posted Items</p>
                   </div>
-                  <button onClick={() => setIsListExchangeItemModalOpen(true)} className="flex items-center gap-1 text-2xs font-bold text-canvas bg-fg px-3 py-1.5 rounded-lg hover:bg-fg/90 transition-colors uppercase tracking-widest">
-                    <Plus className="w-2.5 h-2.5" /> LIST ITEM
+                  <button onClick={() => setIsListExchangeItemModalOpen(true)} className="flex items-center gap-1 text-xs font-medium text-canvas bg-fg px-3 py-1.5 rounded-lg hover:bg-fg/90 transition-colors">
+                    <Plus className="w-2.5 h-2.5" /> List item
                   </button>
                 </div>
                 <div className="space-y-3">
                   {exchangeItems.length === 0 && (
                     <div className="text-center py-4 border-2 border-dashed border-edge rounded-2xl">
-                      <p className="text-2xs text-muted font-semibold uppercase tracking-widest italic">No global items listed.</p>
+                      <p className="text-xs text-muted font-medium italic">No global items listed.</p>
                     </div>
                   )}
                   {exchangeItems.map((item: any) => (
@@ -1209,12 +1166,12 @@ export default function Dashboard() {
                       <div className="flex items-center gap-2 shrink-0">
                         <span className="text-2xs font-bold text-primary-600">{item.price} ¢</span>
                         {item.seller_id === user?.id ? (
-                          <span className="text-2xs font-bold text-muted uppercase tracking-widest px-2 py-1">Yours</span>
+                          <span className="text-xs font-medium text-muted px-2 py-1">Yours</span>
                         ) : (
                           <button
                             onClick={() => handleBuyExchangeItem(item)}
                             disabled={isBuyingItem === item.id}
-                            className="text-2xs font-bold text-white bg-primary-600 hover:bg-primary-700 disabled:opacity-50 px-2.5 py-1 rounded-lg uppercase tracking-widest transition-colors"
+                            className="text-xs font-medium text-white bg-primary-600 hover:bg-primary-700 disabled:opacity-50 px-2.5 py-1 rounded-lg transition-colors"
                           >
                             {isBuyingItem === item.id ? "…" : "Buy"}
                           </button>

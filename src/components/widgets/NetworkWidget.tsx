@@ -31,7 +31,7 @@ export function NetworkWidget() {
       <div className="p-4 space-y-4">
         {pendingRequests.length > 0 && (
           <div className="space-y-2 mb-4">
-            <p className="text-2xs uppercase font-semibold text-muted tracking-widest pl-1">Pending Requests</p>
+            <p className="text-xs font-medium text-muted pl-1">Pending Requests</p>
             {pendingRequests.map((req) => (
               <div key={req.id} className="flex items-center justify-between bg-primary-50/50 border border-primary-100 p-2 rounded-xl">
                 <div className="flex items-center gap-2">
@@ -59,7 +59,7 @@ export function NetworkWidget() {
         )}
 
         <div className="space-y-2">
-          <p className="text-2xs uppercase font-semibold text-muted tracking-widest pl-1">Suggested Colleagues</p>
+          <p className="text-xs font-medium text-muted pl-1">Suggested Colleagues</p>
           {colleagues.length === 0 && isDataLoading && <ListSkeleton rows={3} />}
           {colleagues.length === 0 && !isDataLoading && (
             <p className="py-2 pl-1 text-xs text-muted">No new suggestions right now.</p>
@@ -77,7 +77,7 @@ export function NetworkWidget() {
                 </div>
                 <div>
                   <p className="text-xs font-semibold text-fg group-hover:text-primary-600 transition-colors">{colleague.full_name}</p>
-                  <p className="text-2xs text-muted uppercase">{colleague.role}</p>
+                  <p className="text-xs text-muted">{colleague.role}</p>
                 </div>
               </div>
               <button onClick={() => handleConnect(colleague.id)} className="text-primary-600 hover:bg-primary-50 p-1.5 rounded-lg transition-colors">
@@ -89,7 +89,7 @@ export function NetworkWidget() {
 
         {myConnections.length > 0 && (
           <div className="pt-4 border-t border-edge-soft">
-            <p className="text-2xs uppercase font-semibold text-muted tracking-widest pl-1 mb-2">Connected ({myConnections.length})</p>
+            <p className="text-xs font-medium text-muted pl-1 mb-2">Connected ({myConnections.length})</p>
             <div className="space-y-1">
               {myConnections.map((conn) => {
                 const peer = conn.requester_id === user?.id ? conn.recipient : conn.requester;
@@ -106,7 +106,7 @@ export function NetworkWidget() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-semibold text-fg group-hover:text-primary-600 transition-colors truncate">{peer?.full_name}</p>
-                      <p className="text-2xs text-muted uppercase truncate">{peer?.job_title || peer?.role}</p>
+                      <p className="text-xs text-muted truncate">{peer?.job_title || peer?.role}</p>
                     </div>
                   </div>
                 );

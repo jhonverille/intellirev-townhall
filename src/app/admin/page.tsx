@@ -269,7 +269,7 @@ export default function AdminDashboard() {
     s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 
   /**
-   * Uploads sticker art to the `stickers` bucket and returns its public URL.
+   * Uploads sticker art to the `stickers bucket and returns its public URL.
    * Animated GIF/WebP/APNG are supported and need no special handling — they animate natively
    * in the <img> tags the sticker components already render.
    */
@@ -551,7 +551,7 @@ export default function AdminDashboard() {
                   <div className="overflow-x-auto">
                      <table className="w-full text-left border-collapse">
                         <thead>
-                           <tr className="bg-canvas text-muted text-xs uppercase tracking-wider font-semibold">
+                           <tr className="bg-canvas text-muted text-xs font-medium">
                               <th className="p-4 border-b border-edge">User</th>
                               <th className="p-4 border-b border-edge">Role</th>
                               <th className="p-4 border-b border-edge">Department</th>
@@ -575,7 +575,7 @@ export default function AdminDashboard() {
                               if (filteredUsers.length === 0) {
                                  return (
                                     <tr>
-                                       <td colSpan={6} className="p-8 text-center text-muted text-xs font-semibold uppercase tracking-widest">
+                                       <td colSpan={6} className="p-8 text-center text-muted text-xs font-medium">
                                           {q ? `No employees match "${userSearchQuery}"` : "No employees found."}
                                        </td>
                                     </tr>
@@ -591,7 +591,7 @@ export default function AdminDashboard() {
                                           </div>
                                           <div>
                                              <p className="text-sm font-semibold text-fg">{user.full_name}</p>
-                                             <p className="text-xs text-muted font-mono tracking-tighter">{user.id.split('-')[0]}...</p>
+                                             <p className="text-xs text-muted tabular-nums tracking-tighter">{user.id.split('-')[0]}...</p>
                                           </div>
                                        </div>
                                     </td>
@@ -639,11 +639,11 @@ export default function AdminDashboard() {
                      <h2 className="text-lg font-semibold text-fg mb-4 flex items-center gap-2"><Plus className="w-4 h-4 text-primary-600" /> Create New Department</h2>
                      <form onSubmit={handleCreateDept} className="grid grid-cols-2 gap-4">
                         <div>
-                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Department Name *</label>
+                           <label className="block text-xs font-medium text-muted mb-1">Department Name *</label>
                            <input required type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newDept.name} onChange={e => setNewDept({...newDept, name: e.target.value})} placeholder="e.g. Engineering" />
                         </div>
                         <div>
-                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Department Head (Optional)</label>
+                           <label className="block text-xs font-medium text-muted mb-1">Department Head (Optional)</label>
                            <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newDept.head_id} onChange={e => setNewDept({...newDept, head_id: e.target.value})}>
                               <option value="">— No Head Yet —</option>
                               {users.filter(u => u.is_active).map(u => (
@@ -652,14 +652,14 @@ export default function AdminDashboard() {
                            </select>
                         </div>
                         <div className="col-span-2">
-                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Description</label>
+                           <label className="block text-xs font-medium text-muted mb-1">Description</label>
                            <input type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newDept.description} onChange={e => setNewDept({...newDept, description: e.target.value})} placeholder="What does this department do?" />
                         </div>
                         <div>
-                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Theme Color</label>
+                           <label className="block text-xs font-medium text-muted mb-1">Theme Color</label>
                            <div className="flex gap-2 items-center">
                               <input type="color" className="h-9 w-12 rounded border border-edge cursor-pointer" value={newDept.color} onChange={e => setNewDept({...newDept, color: e.target.value})} />
-                              <span className="text-xs font-mono text-muted">{newDept.color}</span>
+                              <span className="text-xs tabular-nums text-muted">{newDept.color}</span>
                            </div>
                         </div>
                         <div className="flex items-end">
@@ -678,7 +678,7 @@ export default function AdminDashboard() {
                      {departments.length === 0 && (
                         <div className="p-12 text-center text-muted">
                            <Building2 className="w-10 h-10 mx-auto mb-3 opacity-20" />
-                           <p className="text-xs font-semibold uppercase tracking-widest">No departments yet.</p>
+                           <p className="text-xs font-medium">No departments yet.</p>
                         </div>
                      )}
                      <div className="divide-y divide-edge-soft">
@@ -691,7 +691,7 @@ export default function AdminDashboard() {
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
                                  <Crown className="w-3 h-3 text-amber-500" />
-                                 <span className="text-2xs font-semibold text-muted uppercase">{dept.head?.full_name || 'No Head'}</span>
+                                 <span className="text-xs font-medium text-muted">{dept.head?.full_name || 'No Head'}</span>
                               </div>
                               <div className="flex gap-1 shrink-0">
                                  <button onClick={() => setEditingDept({ ...dept, head_id: dept.head_id || '' })} className="text-muted hover:text-primary-600 p-1.5 transition-colors rounded-lg hover:bg-primary-50" title="Edit">
@@ -715,15 +715,15 @@ export default function AdminDashboard() {
                      <h2 className="text-lg font-semibold text-fg mb-4">Add New Office Perk</h2>
                      <form onSubmit={handleCreatePerk} className="grid grid-cols-2 gap-4">
                         <div className="col-span-2 sm:col-span-1">
-                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Title</label>
+                           <label className="block text-xs font-medium text-muted mb-1">Title</label>
                            <input required type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newPerk.title} onChange={e => setNewPerk({...newPerk, title: e.target.value})} />
                         </div>
                         <div className="col-span-2 sm:col-span-1">
-                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Price (Coins)</label>
+                           <label className="block text-xs font-medium text-muted mb-1">Price (Coins)</label>
                            <input required type="number" min="0" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newPerk.price} onChange={e => setNewPerk({...newPerk, price: parseInt(e.target.value)})} />
                         </div>
                         <div className="col-span-2 sm:col-span-1">
-                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Type</label>
+                           <label className="block text-xs font-medium text-muted mb-1">Type</label>
                            <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newPerk.content_type} onChange={e => setNewPerk({...newPerk, content_type: e.target.value})}>
                               <option value="movie">Movie</option>
                               <option value="game">Game</option>
@@ -731,7 +731,7 @@ export default function AdminDashboard() {
                            </select>
                         </div>
                         <div className="col-span-2 sm:col-span-1">
-                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">{newPerk.content_type === 'sticker' ? 'Sticker Art' : 'Thumbnail URL'}</label>
+                           <label className="block text-xs font-medium text-muted mb-1">{newPerk.content_type === 'sticker' ? 'Sticker Art' : 'Thumbnail URL'}</label>
                            {newPerk.content_type === 'sticker' ? (
                               <div className="flex items-center gap-3">
                                  <div className="w-12 h-12 rounded-lg border border-edge bg-canvas flex items-center justify-center overflow-hidden shrink-0">
@@ -773,26 +773,26 @@ export default function AdminDashboard() {
                         </div>
                         {newPerk.content_type === 'sticker' && (
                         <div className="col-span-2">
-                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Shortcode <span className="text-muted font-normal normal-case tracking-normal">(what people type in a comment)</span></label>
+                           <label className="block text-xs font-medium text-muted mb-1">Shortcode <span className="text-muted font-normal normal-case tracking-normal">(what people type in a comment)</span></label>
                            <div className="flex items-center gap-2">
-                              <span className="text-muted font-mono text-sm">:</span>
+                              <span className="text-muted tabular-nums text-sm">:</span>
                               <input
                                  type="text"
                                  placeholder={slugifyShortcode(newPerk.title) || 'party_parrot'}
-                                 className="flex-1 bg-canvas border border-edge rounded-lg p-2.5 text-sm font-mono"
+                                 className="flex-1 bg-canvas border border-edge rounded-lg p-2.5 text-sm tabular-nums"
                                  value={newPerk.shortcode}
                                  onChange={e => setNewPerk({ ...newPerk, shortcode: e.target.value })}
                               />
-                              <span className="text-muted font-mono text-sm">:</span>
+                              <span className="text-muted tabular-nums text-sm">:</span>
                            </div>
                            <p className="text-2xs text-muted mt-1.5 leading-relaxed">
-                              Leave blank to derive it from the title automatically — &quot;{newPerk.title || 'Party Parrot'}&quot; becomes <span className="font-mono text-muted">:{slugifyShortcode(newPerk.shortcode || newPerk.title) || 'party_parrot'}:</span>
+                              Leave blank to derive it from the title automatically — &quot;{newPerk.title || 'Party Parrot'}&quot; becomes <span className="tabular-nums text-muted">:{slugifyShortcode(newPerk.shortcode || newPerk.title) || 'party_parrot'}:</span>
                            </p>
                         </div>
                         )}
                         {newPerk.content_type !== 'sticker' && (
                         <div className="col-span-2">
-                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Content URL <span className="text-muted font-normal normal-case tracking-normal">(Watch / Play destination)</span></label>
+                           <label className="block text-xs font-medium text-muted mb-1">Content URL <span className="text-muted font-normal normal-case tracking-normal">(Watch / Play destination)</span></label>
                            <input type="url" placeholder="https://..." className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newPerk.content_url} onChange={e => setNewPerk({...newPerk, content_url: e.target.value})} />
                         </div>
                         )}
@@ -818,7 +818,7 @@ export default function AdminDashboard() {
                                  <p className="font-semibold text-fg text-sm line-clamp-1">{perk.title}</p>
                                  <div className="flex items-center gap-2 mt-1">
                                     <span className="text-2xs font-bold text-primary-600">{perk.price} ¢</span>
-                                    <span className="text-2xs bg-surface-3 text-muted px-1 py-0.5 rounded uppercase font-semibold">{perk.content_type}</span>
+                                    <span className="text-xs bg-surface-3 text-muted px-1 py-0.5 rounded font-medium">{perk.content_type}</span>
                                  </div>
                               </div>
                               <button onClick={() => setEditingPerk({ ...perk })} className="text-muted hover:text-primary-600 p-1.5 h-fit transition-colors rounded-lg hover:bg-primary-50 shrink-0" title="Edit">
@@ -843,11 +843,11 @@ export default function AdminDashboard() {
                      </p>
                      <form onSubmit={handleCreateBadge} className="grid grid-cols-2 gap-4">
                         <div className="col-span-2 sm:col-span-1">
-                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Name</label>
+                           <label className="block text-xs font-medium text-muted mb-1">Name</label>
                            <input required type="text" placeholder="e.g. Employee of the Month" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newBadge.name} onChange={e => setNewBadge({...newBadge, name: e.target.value})} />
                         </div>
                         <div className="col-span-2 sm:col-span-1">
-                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Tier</label>
+                           <label className="block text-xs font-medium text-muted mb-1">Tier</label>
                            <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newBadge.tier} onChange={e => setNewBadge({...newBadge, tier: e.target.value})}>
                               <option value="standard">Standard</option>
                               <option value="silver">Silver</option>
@@ -856,18 +856,18 @@ export default function AdminDashboard() {
                            </select>
                         </div>
                         <div className="col-span-2">
-                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Description</label>
+                           <label className="block text-xs font-medium text-muted mb-1">Description</label>
                            <input type="text" placeholder="What does earning this badge mean?" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newBadge.description} onChange={e => setNewBadge({...newBadge, description: e.target.value})} />
                         </div>
                         <div className="col-span-2 sm:col-span-1">
-                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Icon (emoji)</label>
+                           <label className="block text-xs font-medium text-muted mb-1">Icon (emoji)</label>
                            <input type="text" maxLength={4} className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newBadge.icon} onChange={e => setNewBadge({...newBadge, icon: e.target.value})} />
                         </div>
                         <div className="col-span-2 sm:col-span-1">
-                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Color</label>
+                           <label className="block text-xs font-medium text-muted mb-1">Color</label>
                            <div className="flex gap-2 items-center">
                               <input type="color" className="h-9 w-12 rounded border border-edge cursor-pointer" value={newBadge.color} onChange={e => setNewBadge({...newBadge, color: e.target.value})} />
-                              <span className="text-xs font-mono text-muted">{newBadge.color}</span>
+                              <span className="text-xs tabular-nums text-muted">{newBadge.color}</span>
                            </div>
                         </div>
                         <div className="col-span-2">
@@ -899,13 +899,13 @@ export default function AdminDashboard() {
                                  <div className="flex items-center gap-2 flex-wrap">
                                     <p className="font-semibold text-fg text-sm">{badge.name}</p>
                                     <span
-                                       className="text-2xs font-bold uppercase tracking-widest px-1.5 py-0.5 rounded border"
+                                       className="text-xs font-medium px-1.5 py-0.5 rounded border"
                                        style={{ color: badge.color, backgroundColor: badge.color + '14', borderColor: badge.color + '33' }}
                                     >
                                        {badge.tier}
                                     </span>
                                     {!badge.is_active && (
-                                       <span className="text-2xs font-bold uppercase tracking-widest px-1.5 py-0.5 rounded bg-surface-2 text-muted border border-edge">
+                                       <span className="text-xs font-medium px-1.5 py-0.5 rounded bg-surface-2 text-muted border border-edge">
                                           Inactive
                                        </span>
                                     )}
@@ -942,13 +942,13 @@ export default function AdminDashboard() {
 
                            return (
                               <div key={category}>
-                                 <h3 className="text-xs font-bold text-muted tracking-widest uppercase mb-4 border-b border-edge-soft pb-2">{category.toUpperCase()} GROUP</h3>
+                                 <h3 className="text-xs font-medium text-muted mb-4 border-b border-edge-soft pb-2">{category.toUpperCase()} GROUP</h3>
                                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                     {catFeatures.map(item => (
                                        <div key={item.key} className="flex items-center justify-between p-4 bg-canvas rounded-xl border border-edge">
                                           <div>
                                              <p className="font-semibold text-fg text-sm">{item.label}</p>
-                                             <p className="text-xs text-muted font-mono mt-0.5">{item.key}</p>
+                                             <p className="text-xs text-muted tabular-nums mt-0.5">{item.key}</p>
                                           </div>
                                           <button
                                             onClick={() => handleToggleNavFeature(item.key, item.is_active)}
@@ -980,19 +980,19 @@ export default function AdminDashboard() {
                </div>
                <form onSubmit={handleUpdateUser} className="p-5 space-y-4">
                   <div>
-                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Full Name</label>
+                     <label className="block text-xs font-medium text-muted mb-1">Full Name</label>
                      <input type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingUser.full_name} onChange={e => setEditingUser({...editingUser, full_name: e.target.value})} />
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                      <div>
-                        <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Company Role</label>
+                        <label className="block text-xs font-medium text-muted mb-1">Company Role</label>
                         <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingUser.role} onChange={e => setEditingUser({...editingUser, role: e.target.value})}>
                            <option value="employee">Employee</option>
                            <option value="admin">Admin</option>
                         </select>
                      </div>
                      <div>
-                        <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Coin Balance</label>
+                        <label className="block text-xs font-medium text-muted mb-1">Coin Balance</label>
                         <input type="number" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingUser.balance} onChange={e => setEditingUser({...editingUser, balance: parseInt(e.target.value)})} />
                      </div>
                   </div>
@@ -1025,15 +1025,15 @@ export default function AdminDashboard() {
                </div>
                <form onSubmit={handleUpdateDept} className="p-5 space-y-4">
                   <div>
-                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Name</label>
+                     <label className="block text-xs font-medium text-muted mb-1">Name</label>
                      <input required type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingDept.name} onChange={e => setEditingDept({...editingDept, name: e.target.value})} />
                   </div>
                   <div>
-                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Description</label>
+                     <label className="block text-xs font-medium text-muted mb-1">Description</label>
                      <input type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingDept.description} onChange={e => setEditingDept({...editingDept, description: e.target.value})} />
                   </div>
                   <div>
-                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Department Head</label>
+                     <label className="block text-xs font-medium text-muted mb-1">Department Head</label>
                      <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingDept.head_id || ''} onChange={e => setEditingDept({...editingDept, head_id: e.target.value})}>
                         <option value="">— No Head —</option>
                         {users.filter(u => u.is_active).map(u => (
@@ -1042,10 +1042,10 @@ export default function AdminDashboard() {
                      </select>
                   </div>
                   <div>
-                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Theme Color</label>
+                     <label className="block text-xs font-medium text-muted mb-1">Theme Color</label>
                      <div className="flex gap-2 items-center">
                         <input type="color" className="h-9 w-12 rounded border border-edge cursor-pointer" value={editingDept.color || '#3b82f6'} onChange={e => setEditingDept({...editingDept, color: e.target.value})} />
-                        <span className="text-xs font-mono text-muted">{editingDept.color}</span>
+                        <span className="text-xs tabular-nums text-muted">{editingDept.color}</span>
                      </div>
                   </div>
                   <div className="flex gap-3 pt-4 border-t border-edge-soft">
@@ -1069,20 +1069,20 @@ export default function AdminDashboard() {
                </div>
                <form onSubmit={handleUpdatePerk} className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
                   <div>
-                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Title</label>
+                     <label className="block text-xs font-medium text-muted mb-1">Title</label>
                      <input required type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingPerk.title} onChange={e => setEditingPerk({...editingPerk, title: e.target.value})} />
                   </div>
                   <div>
-                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Description</label>
+                     <label className="block text-xs font-medium text-muted mb-1">Description</label>
                      <input type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingPerk.description || ''} onChange={e => setEditingPerk({...editingPerk, description: e.target.value})} />
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                      <div>
-                        <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Price (Coins)</label>
+                        <label className="block text-xs font-medium text-muted mb-1">Price (Coins)</label>
                         <input required type="number" min="0" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingPerk.price} onChange={e => setEditingPerk({...editingPerk, price: parseInt(e.target.value)})} />
                      </div>
                      <div>
-                        <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Type</label>
+                        <label className="block text-xs font-medium text-muted mb-1">Type</label>
                         <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingPerk.content_type} onChange={e => setEditingPerk({...editingPerk, content_type: e.target.value})}>
                            <option value="movie">Movie</option>
                            <option value="game">Game</option>
@@ -1091,7 +1091,7 @@ export default function AdminDashboard() {
                      </div>
                   </div>
                   <div>
-                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">{editingPerk.content_type === 'sticker' ? 'Sticker Art' : 'Thumbnail URL'}</label>
+                     <label className="block text-xs font-medium text-muted mb-1">{editingPerk.content_type === 'sticker' ? 'Sticker Art' : 'Thumbnail URL'}</label>
                      {editingPerk.content_type === 'sticker' ? (
                         <>
                            <div className="flex items-center gap-3">
@@ -1121,19 +1121,19 @@ export default function AdminDashboard() {
                            </div>
                            <p className="text-2xs text-muted mt-1.5 leading-relaxed">Animated GIFs work. Max 512KB.</p>
                            <div className="mt-3">
-                              <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Shortcode</label>
+                              <label className="block text-xs font-medium text-muted mb-1">Shortcode</label>
                               <div className="flex items-center gap-2">
-                                 <span className="text-muted font-mono text-sm">:</span>
+                                 <span className="text-muted tabular-nums text-sm">:</span>
                                  <input
                                     type="text"
                                     placeholder={slugifyShortcode(editingPerk.title) || 'party_parrot'}
-                                    className="flex-1 bg-canvas border border-edge rounded-lg p-2.5 text-sm font-mono"
+                                    className="flex-1 bg-canvas border border-edge rounded-lg p-2.5 text-sm tabular-nums"
                                     value={editingPerk.shortcode || ''}
                                     onChange={e => setEditingPerk({ ...editingPerk, shortcode: e.target.value })}
                                  />
-                                 <span className="text-muted font-mono text-sm">:</span>
+                                 <span className="text-muted tabular-nums text-sm">:</span>
                               </div>
-                              <p className="text-2xs text-muted mt-1.5">Renders as <span className="font-mono text-muted">:{slugifyShortcode(editingPerk.shortcode || editingPerk.title) || 'party_parrot'}:</span> in posts and comments.</p>
+                              <p className="text-2xs text-muted mt-1.5">Renders as <span className="tabular-nums text-muted">:{slugifyShortcode(editingPerk.shortcode || editingPerk.title) || 'party_parrot'}:</span> in posts and comments.</p>
                            </div>
                         </>
                      ) : (
@@ -1142,7 +1142,7 @@ export default function AdminDashboard() {
                   </div>
                   {editingPerk.content_type !== 'sticker' && (
                   <div>
-                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Content URL <span className="text-muted font-normal normal-case tracking-normal">(Watch / Play destination)</span></label>
+                     <label className="block text-xs font-medium text-muted mb-1">Content URL <span className="text-muted font-normal normal-case tracking-normal">(Watch / Play destination)</span></label>
                      <input type="url" placeholder="https://..." className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingPerk.content_url || ''} onChange={e => setEditingPerk({...editingPerk, content_url: e.target.value})} />
                   </div>
                   )}
@@ -1176,7 +1176,7 @@ export default function AdminDashboard() {
                      </div>
                   </div>
                   <div>
-                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Move to Department</label>
+                     <label className="block text-xs font-medium text-muted mb-1">Move to Department</label>
                      <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={transferDeptId} onChange={e => setTransferDeptId(e.target.value)}>
                         <option value="">— Select Department —</option>
                         {departments.map(d => (
@@ -1205,20 +1205,20 @@ export default function AdminDashboard() {
                </div>
                <form onSubmit={handleUpdateBadge} className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
                   <div>
-                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Name</label>
+                     <label className="block text-xs font-medium text-muted mb-1">Name</label>
                      <input required type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingBadge.name} onChange={e => setEditingBadge({...editingBadge, name: e.target.value})} />
                   </div>
                   <div>
-                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Description</label>
+                     <label className="block text-xs font-medium text-muted mb-1">Description</label>
                      <input type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingBadge.description || ''} onChange={e => setEditingBadge({...editingBadge, description: e.target.value})} />
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                      <div>
-                        <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Icon</label>
+                        <label className="block text-xs font-medium text-muted mb-1">Icon</label>
                         <input type="text" maxLength={4} className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingBadge.icon} onChange={e => setEditingBadge({...editingBadge, icon: e.target.value})} />
                      </div>
                      <div>
-                        <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Tier</label>
+                        <label className="block text-xs font-medium text-muted mb-1">Tier</label>
                         <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingBadge.tier} onChange={e => setEditingBadge({...editingBadge, tier: e.target.value})}>
                            <option value="standard">Standard</option>
                            <option value="silver">Silver</option>
@@ -1228,10 +1228,10 @@ export default function AdminDashboard() {
                      </div>
                   </div>
                   <div>
-                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Color</label>
+                     <label className="block text-xs font-medium text-muted mb-1">Color</label>
                      <div className="flex gap-2 items-center">
                         <input type="color" className="h-9 w-12 rounded border border-edge cursor-pointer" value={editingBadge.color} onChange={e => setEditingBadge({...editingBadge, color: e.target.value})} />
-                        <span className="text-xs font-mono text-muted">{editingBadge.color}</span>
+                        <span className="text-xs tabular-nums text-muted">{editingBadge.color}</span>
                      </div>
                   </div>
                   <label className="flex items-center gap-2 cursor-pointer">
@@ -1270,7 +1270,7 @@ export default function AdminDashboard() {
 
                   {badgeUserGrants.length > 0 && (
                      <div>
-                        <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-2">Currently Held</label>
+                        <label className="block text-xs font-medium text-muted mb-2">Currently Held</label>
                         <div className="space-y-2">
                            {badgeUserGrants.map(g => (
                               <div key={g.id} className="flex items-center gap-2 p-2 rounded-lg border" style={{ backgroundColor: (g.badge?.color || '#64748b') + '0F', borderColor: (g.badge?.color || '#64748b') + '33' }}>
@@ -1289,7 +1289,7 @@ export default function AdminDashboard() {
                   )}
 
                   <div className="pt-2 border-t border-edge-soft">
-                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Award a Badge</label>
+                     <label className="block text-xs font-medium text-muted mb-1">Award a Badge</label>
                      <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={selectedBadgeId} onChange={e => setSelectedBadgeId(e.target.value)}>
                         <option value="">— Select Badge —</option>
                         {badges
@@ -1301,7 +1301,7 @@ export default function AdminDashboard() {
                   </div>
 
                   <div>
-                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Reason <span className="text-muted font-normal normal-case tracking-normal">(optional, shown on their profile)</span></label>
+                     <label className="block text-xs font-medium text-muted mb-1">Reason <span className="text-muted font-normal normal-case tracking-normal">(optional, shown on their profile)</span></label>
                      <input type="text" placeholder="What did they do?" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={grantReason} onChange={e => setGrantReason(e.target.value)} />
                   </div>
 

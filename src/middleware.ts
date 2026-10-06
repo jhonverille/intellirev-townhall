@@ -56,13 +56,17 @@ export async function middleware(request: NextRequest) {
 
   const { data: { user } } = await supabase.auth.getUser()
 
-  if (!user && !request.nextUrl.pathname.startsWith('/login')) {
+  // Pages that must work without a session. /reset-password is where the
+  // recovery email lands; the client exchanges the link for a session there.
+  const isPublic = ['/login', '/reset-password'].some((p) => request.nextUrl.pathname.startsWith(p))
+
+  if (!user && !isPublic) {
     return NextResponse.redirect(new URL('/login', request.url))
   }
 
   // getUser() returns the user's current app_metadata from the auth server, so this sees a
   // deactivation immediately. tr_sync_is_active_to_auth copies profiles.is_active (set in /admin) here.
-  if (user && user.app_metadata?.is_active === false && !request.nextUrl.pathname.startsWith('/login')) {
+  if (user && user.app_metadata?.is_active === false && !isPublic) {
     await supabase.auth.signOut()
     return NextResponse.redirect(new URL('/login?error=Account deactivated by Admin.', request.url))
   }
