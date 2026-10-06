@@ -11,6 +11,13 @@ UI/design overhaul: "more modern, clean, professional, smooth" (requested 2026-1
 5. Verify — done: `npm test` green (lint, db 25/25, build, Playwright 4/4). Screenshots light+dark+phone reviewed. "Dimmed sub-items" was a fullPage-capture artifact (Chromium replays entrance animations) — see lessons-learned. Real bug found via element shot: `.overline` class collided with Tailwind's overline utility → renamed `.eyebrow`. ThemeToggle added to login page.
 6. Commit — done 4d0e949 (pushed)
 
+## Phase 1 of the economy pivot: free reactions (2026-10-06, user: "proceed")
+Decision (user approved the proposal): stickers become free reactions for everyone, multiple per post, 👍 like merged into one reaction row; sticker shop + Employee Exchange hidden behind new flags `sticker_shop`/`exchange` (off). Later phases: Kudos (give-only monthly allowance), Rewards catalog + admin fulfilment queue.
+- Migration 20261006150000_free_reactions.sql — APPLIED to prod 2026-10-06 (trialled locally first: 29/29). schema.sql re-dumped.
+- Client — done: PostReactions.tsx rewritten (ReactionRow = 👍 chip + sticker chips + "+" picker; StickerPicker shows all stickers, Shop tab only if appFeatures.sticker_shop); myReactions → Record<string, string[]>; handleReact toggles (RPC add / RLS delete); handleRemoveReaction removed; NewsFeed + PostImageModal use ReactionRow; Exchange widget + ListExchangeItemModal gated on appFeatures.exchange; ReactionSummary has content_id.
+- Tests — done: 4 new db checks (H13–H16); npm test green (db 29/29, e2e 5/5). test:e2e now clears .next before building (OneDrive EINVAL seen twice).
+- Commit — pending.
+
 ## Pass 2 (2026-10-06, user: "still hard and clunky… especially My Profile; add relevant features; flag irrelevant ones")
 - Accounts question answered: 4 real accounts (2 admin: test.ehr.employee@gmail.com, qa.admin.badges@townhall.test; 2 employee). Passwords unrecoverable (hashed); recovery via magic link / SQL crypt() / new signup + SQL promote.
 - User approved removing: 9 Coming-soon stubs, Recent Updates, Discover Posts, My Articles, sidebar Coin Balance card (→ Leaderboard), Copy Link share, big Good Morning card (→ compact greeting), duplicate Explore All.

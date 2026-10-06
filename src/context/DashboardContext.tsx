@@ -113,12 +113,12 @@ export interface DashboardContextValue {
   handleSetFeaturedBadge: (badgeId: string | null) => Promise<void>;
 
   // Sticker reactions
-  myReactions: Record<string, string>;             // postId -> content_id of the sticker used
+  myReactions: Record<string, string[]>;           // postId -> content_ids of the stickers I reacted with
   postReactions: Record<string, ReactionSummary[]>; // postId -> aggregated breakdown
-  stickerCatalog: Perk[];                           // full sticker shop, for the picker's Shop tab
+  stickerCatalog: Perk[];                           // every sticker; all are free to react with
   isReacting: string | null;                        // postId currently being reacted to
+  /** Toggles the sticker on the post: adds it if absent, removes it if present. */
   handleReact: (postId: string, sticker: Perk) => Promise<void>;
-  handleRemoveReaction: (postId: string) => Promise<void>;
 
   // Departments
   departments: Department[];

@@ -5,7 +5,7 @@ import { useDashboard } from "@/context/DashboardContext";
 import { X, ThumbsUp, MessageCircle, Share2, Send } from "lucide-react";
 import { Comment } from "@/types";
 import { UserName } from "@/components/UserName";
-import { PostReactionBar, StickerPicker } from "@/components/PostReactions";
+import { ReactionRow } from "@/components/PostReactions";
 import { StickerText } from "@/components/StickerText";
 
 export function PostImageModal() {
@@ -192,27 +192,19 @@ export function PostImageModal() {
             </div>
           </div>
 
-          {/* Action Bar (Like, Share) */}
-          <div className="px-5 py-3 border-t border-edge-soft flex items-center justify-between shrink-0 bg-canvas/30">
-            <div className="flex gap-4">
-              <button
-                onClick={() => handleLike(viewImagePost.id)}
-                className={`flex items-center gap-1.5 text-sm font-semibold transition-colors ${likedPostIds.has(viewImagePost.id) ? "text-primary-600" : "text-fg-2 hover:text-primary-600"}`}
-              >
-                <ThumbsUp className={`w-5 h-5 ${likedPostIds.has(viewImagePost.id) ? "fill-primary-600" : ""}`} />
-              </button>
-              <StickerPicker postId={viewImagePost.id} compact />
+          {/* Reactions + share */}
+          <div className="px-5 py-3 border-t border-edge-soft flex items-center justify-between gap-3 shrink-0 bg-canvas/30">
+            <ReactionRow postId={viewImagePost.id} size="sm" />
+            <div className="flex items-center gap-3 shrink-0">
               <button
                 onClick={() => setShareModalPost(viewImagePost)}
+                aria-label="Share"
                 className="flex items-center gap-1.5 text-fg-2 hover:text-primary-600 text-sm font-semibold transition-colors"
               >
-                <Share2 className="w-5 h-5" />
+                <Share2 className="w-5 h-5" aria-hidden />
               </button>
-            </div>
-            <div className="flex items-center gap-2">
-              <PostReactionBar postId={viewImagePost.id} />
-              <div className="text-xs font-semibold text-muted">
-                {viewImagePost.likes_count || 0} likes • {viewImagePost.shares_count || 0} shares
+              <div className="text-xs text-muted tabular-nums">
+                {viewImagePost.shares_count || 0} shares
               </div>
             </div>
           </div>
@@ -415,27 +407,19 @@ export function PostImageModal() {
           </div>
         </div>
 
-        {/* Action Bar (Like, Share) */}
-        <div className="px-5 py-3 border-t border-edge-soft flex items-center justify-between shrink-0">
-          <div className="flex gap-4">
-            <button
-              onClick={() => handleLike(viewImagePost.id)}
-              className={`flex items-center gap-1.5 text-sm font-semibold transition-colors ${likedPostIds.has(viewImagePost.id) ? "text-primary-600" : "text-fg-2 hover:text-primary-600"}`}
-            >
-              <ThumbsUp className={`w-5 h-5 ${likedPostIds.has(viewImagePost.id) ? "fill-primary-600" : ""}`} />
-            </button>
-            <StickerPicker postId={viewImagePost.id} compact />
+        {/* Reactions + share */}
+        <div className="px-5 py-3 border-t border-edge-soft flex items-center justify-between gap-3 shrink-0">
+          <ReactionRow postId={viewImagePost.id} size="sm" />
+          <div className="flex items-center gap-3 shrink-0">
             <button
               onClick={() => setShareModalPost(viewImagePost)}
+              aria-label="Share"
               className="flex items-center gap-1.5 text-fg-2 hover:text-primary-600 text-sm font-semibold transition-colors"
             >
-              <Share2 className="w-5 h-5" />
+              <Share2 className="w-5 h-5" aria-hidden />
             </button>
-          </div>
-          <div className="flex items-center gap-2">
-            <PostReactionBar postId={viewImagePost.id} />
-            <div className="text-xs font-semibold text-muted">
-              {viewImagePost.likes_count || 0} likes • {viewImagePost.shares_count || 0} shares
+            <div className="text-xs text-muted tabular-nums">
+              {viewImagePost.shares_count || 0} shares
             </div>
           </div>
         </div>

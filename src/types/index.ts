@@ -1,5 +1,6 @@
 /** One row of an aggregated post-reaction breakdown, from get_post_reaction_summary. */
 export interface ReactionSummary {
+  content_id: string | null;   // null if the sticker was deleted from the catalog
   sticker_title: string;
   sticker_url: string | null;
   reaction_count: number;

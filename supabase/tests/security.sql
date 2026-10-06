@@ -28,6 +28,8 @@ insert into storage.buckets (id, name, public) values
 insert into public.internal_content (id, title, price, content_type, transferable)
   values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Party Parrot', 100, 'sticker', true);
 insert into public.user_inventory (user_id, content_id) values (:'alice', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+insert into public.internal_content (id, title, price, content_type, transferable)
+  values ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'Clap', 0, 'sticker', true);
 insert into public.posts (id, author_id, content) values ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', :'bob', 'hello');
 
 -- ---------- E4: signup with role=admin in metadata ----------
@@ -150,6 +152,31 @@ do $$ begin
   perform public.purchase_marketplace_item(current_setting('test.listing')::uuid);
   raise notice 'PASS H5 purchase_marketplace_item RPC works';
 exception when others then raise notice 'FAIL H5 purchase error: %', sqlerrm; end $$;
+
+-- Reactions are free: bob owns no stickers but can react, with several stickers, idempotently.
+do $$ declare n int; begin
+  perform public.react_to_post('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+  perform public.react_to_post('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'cccccccc-cccc-cccc-cccc-cccccccccccc');
+  perform public.react_to_post('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'cccccccc-cccc-cccc-cccc-cccccccccccc'); -- repeat is a no-op
+  select count(*) into n from public.post_reactions where user_id = auth.uid() and post_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  if n = 2 then raise notice 'PASS H13 free reactions: two stickers on one post, repeat ignored';
+  else raise notice 'FAIL H13 expected 2 reaction rows, got %', n; end if;
+exception when others then raise notice 'FAIL H13 react_to_post error: %', sqlerrm; end $$;
+do $$ declare n int; begin
+  select count(*) into n from public.get_post_reaction_summary(array['bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb']::uuid[]) s where s.content_id is not null;
+  if n = 2 then raise notice 'PASS H14 reaction summary carries content_id';
+  else raise notice 'FAIL H14 summary rows with content_id = %', n; end if;
+exception when others then raise notice 'FAIL H14 summary error: %', sqlerrm; end $$;
+do $$ declare n int; begin
+  delete from public.post_reactions where user_id = auth.uid() and post_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' and content_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+  get diagnostics n = row_count;
+  if n = 1 then raise notice 'PASS H15 user can remove one of their own reactions';
+  else raise notice 'FAIL H15 remove affected % rows', n; end if;
+end $$;
+do $$ begin
+  insert into public.posts (author_id, content) values (auth.uid(), 'nice one :clap: :fire:');
+  raise notice 'PASS H16 shortcodes no longer require owning the sticker';
+exception when others then raise notice 'FAIL H16 shortcode post blocked: %', sqlerrm; end $$;
 do $$ declare n int; begin
   select count(*) into n from public.notifications where user_id = auth.uid() and type <> 'transfer';
   if n >= 1 then raise notice 'PASS H6b like notification created by trigger';

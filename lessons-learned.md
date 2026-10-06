@@ -17,3 +17,8 @@
 **Mistake:** Named a section-label component class `.overline`; Tailwind's built-in `overline` utility (`text-decoration: overline`) drew a line above every section heading.
 **Correction:** Renamed to `.eyebrow`. Before adding an `@layer components` class, check `npx tailwindcss` docs or grep the built CSS for an existing utility of that name.
 **Rule:** Prefix or pick non-utility names for custom component classes (`eyebrow`, `skeleton`, `bg-brand-gradient`), never a CSS property value.
+
+## 2026-10-06 — Build output inside a OneDrive folder is unreliable
+**Mistake:** `next build` failed twice with `EINVAL: invalid argument, readlink '.next/...'`, and `rm -rf .next` reported "Directory not empty", because the OneDrive sync client held handles on files under `.next/`.
+**Correction:** `cmd /c rmdir /s /q .next` cleared it; `test:e2e` now deletes `.next` before every build. The durable fix is to keep the repo (or at least `.next`/`node_modules`) out of OneDrive-synced paths, or exclude those folders from sync.
+**Rule:** When a build fails on a filesystem error under `.next`, clear the directory and rebuild before suspecting the code; and flag OneDrive-hosted repos to the user as a recurring hazard.

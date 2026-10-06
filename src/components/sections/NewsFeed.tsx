@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { Post, Comment } from "@/types";
 import { UserName } from "@/components/UserName";
-import { PostReactionBar, StickerPicker } from "@/components/PostReactions";
+import { ReactionRow, StickerPicker } from "@/components/PostReactions";
 import { StickerText, appendShortcode } from "@/components/StickerText";
 
 export function NewsFeed() {
@@ -127,7 +127,6 @@ export function NewsFeed() {
               <button onClick={() => setNewPostImage(null)} className="text-xs text-red-500 hover:underline">Remove</button>
             )}
             <StickerPicker
-              compact
               align="left"
               onInsert={(code) => setNewPostContent(appendShortcode(newPostContent, code))}
             />
@@ -376,31 +375,21 @@ export function NewsFeed() {
                 </div>
               )}
 
-              {/* Stats Row */}
-              <div className="px-6 py-2 flex items-center justify-between gap-4 border-t border-edge-soft">
-                <PostReactionBar postId={post.id} />
-                <div className="flex items-center gap-4 ml-auto">
-                  <span className="text-2xs text-muted flex items-center gap-1">
-                    <MessageCircle className="w-3.5 h-3.5" /> {post.comments_count || 0} Comments
+              {/* Reactions + stats */}
+              <div className="px-5 py-3 flex items-center justify-between gap-4 border-t border-edge-soft">
+                <ReactionRow postId={post.id} />
+                <div className="flex items-center gap-4 ml-auto shrink-0">
+                  <span className="text-xs text-muted flex items-center gap-1 tabular-nums">
+                    <MessageCircle className="w-3.5 h-3.5" aria-hidden /> {post.comments_count || 0}
                   </span>
-                  <span className="text-2xs text-muted flex items-center gap-1">
-                    <Share2 className="w-3.5 h-3.5" /> {post.shares_count || 0} Shares
+                  <span className="text-xs text-muted flex items-center gap-1 tabular-nums">
+                    <Share2 className="w-3.5 h-3.5" aria-hidden /> {post.shares_count || 0}
                   </span>
                 </div>
               </div>
 
               {/* Action Bar */}
               <div className="flex items-center border-t border-edge-soft">
-                <button
-                  onClick={() => handleLike(post.id)}
-                  className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-semibold transition-colors hover:bg-surface-2 ${likedPostIds.has(post.id) ? "text-primary-600" : "text-muted hover:text-primary-600"}`}
-                >
-                  <ThumbsUp className={`w-4 h-4 ${likedPostIds.has(post.id) ? "fill-primary-600" : ""}`} />
-                  {post.likes_count || "Like"}
-                </button>
-                <div className="w-px h-8 bg-surface-2" />
-                <StickerPicker postId={post.id} />
-                <div className="w-px h-8 bg-surface-2" />
                 <button
                   onClick={() => toggleComments(post.id)}
                   className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-semibold transition-colors hover:bg-surface-2 ${expandedComments[post.id] ? "text-primary-600" : "text-muted hover:text-primary-600"}`}
@@ -541,7 +530,6 @@ export function NewsFeed() {
                       />
                       <div className="absolute right-9 top-1/2 -translate-y-1/2">
                         <StickerPicker
-                          compact
                           align="right"
                           onInsert={(code) =>
                             setCommentInputs((prev) => ({ ...prev, [post.id]: appendShortcode(prev[post.id] || "", code) }))

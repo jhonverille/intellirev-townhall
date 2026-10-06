@@ -84,7 +84,7 @@ export default function Dashboard() {
   const [exchangeItems, setExchangeItems] = useState<any[]>([]);
   const [myInventory, setMyInventory] = useState<any[]>([]);
   const [myBadges, setMyBadges] = useState<UserBadge[]>([]);
-  const [myReactions, setMyReactions] = useState<Record<string, string>>({}); // postId -> content_id
+  const [myReactions, setMyReactions] = useState<Record<string, string[]>>({}); // postId -> content_ids I reacted with
   const [postReactions, setPostReactions] = useState<Record<string, ReactionSummary[]>>({});
   const [stickerCatalog, setStickerCatalog] = useState<Perk[]>([]);
   const [isReacting, setIsReacting] = useState<string | null>(null); // postId currently reacting
@@ -202,11 +202,13 @@ export default function Dashboard() {
       const { data: likesData } = await supabase.from("post_likes").select("post_id").eq("user_id", uid);
       if (likesData) setLikedPostIds(new Set(likesData.map((l: any) => l.post_id)));
 
-      // Which sticker (if any) the current user reacted with on each post — unbounded fetch,
+      // Which stickers the current user reacted with on each post — unbounded fetch,
       // same shape as the like/save/share id sets above.
       const { data: reactionsData } = await supabase.from("post_reactions").select("post_id, content_id").eq("user_id", uid);
       if (reactionsData) {
-        setMyReactions(Object.fromEntries(reactionsData.map((r: any) => [r.post_id, r.content_id])));
+        const mine: Record<string, string[]> = {};
+        for (const r of reactionsData as any[]) if (r.content_id) (mine[r.post_id] ||= []).push(r.content_id);
+        setMyReactions(mine);
       }
 
       const { data: commentLikesData } = await supabase.from("comment_likes").select("comment_id").eq("user_id", uid);
@@ -367,6 +369,7 @@ export default function Dashboard() {
     const next: Record<string, ReactionSummary[]> = {};
     for (const row of data as any[]) {
       (next[row.post_id] ||= []).push({
+        content_id: row.content_id ?? null,
         sticker_title: row.sticker_title,
         sticker_url: row.sticker_url,
         reaction_count: Number(row.reaction_count),
@@ -613,41 +616,31 @@ export default function Dashboard() {
     }
   };
 
-  /** React to a post with an owned sticker. Picking a different sticker replaces your reaction. */
+  /** Toggles a sticker reaction: adds it if you haven't used it on this post, removes it if you have. */
   const handleReact = async (postId: string, sticker: Perk) => {
+    const already = (myReactions[postId] ?? []).includes(sticker.id);
     setIsReacting(postId);
     try {
-      const { error } = await supabase.rpc("react_to_post", { p_post_id: postId, p_content_id: sticker.id });
-      if (error) throw error;
-      setMyReactions((prev) => ({ ...prev, [postId]: sticker.id }));
-      // Re-fetch just this post's breakdown rather than hand-rolling the aggregation delta —
-      // cheap for one post, and avoids getting the count wrong if this replaced a prior reaction.
+      if (already) {
+        const { error } = await supabase
+          .from("post_reactions")
+          .delete()
+          .eq("post_id", postId)
+          .eq("user_id", user!.id)
+          .eq("content_id", sticker.id);
+        if (error) throw error;
+        setMyReactions((prev) => ({ ...prev, [postId]: (prev[postId] ?? []).filter((id) => id !== sticker.id) }));
+      } else {
+        const { error } = await supabase.rpc("react_to_post", { p_post_id: postId, p_content_id: sticker.id });
+        if (error) throw error;
+        setMyReactions((prev) => ({ ...prev, [postId]: [...(prev[postId] ?? []), sticker.id] }));
+      }
+      // Re-fetch this post's breakdown rather than hand-rolling the delta. Clear it first:
+      // the fetch only merges posts that still have reactions, so an emptied post must be reset.
+      setPostReactions((prev) => ({ ...prev, [postId]: [] }));
       await fetchReactionSummaries([postId]);
     } catch (err: any) {
-      notify(`Couldn't react: ${err.message}`);
-    } finally {
-      setIsReacting(null);
-    }
-  };
-
-  const handleRemoveReaction = async (postId: string) => {
-    setIsReacting(postId);
-    try {
-      const { error } = await supabase.from("post_reactions").delete().eq("post_id", postId).eq("user_id", user!.id);
-      if (error) throw error;
-      setMyReactions((prev) => {
-        const next = { ...prev };
-        delete next[postId];
-        return next;
-      });
-      setPostReactions((prev) => {
-        const next = { ...prev };
-        delete next[postId];
-        return next;
-      });
-      await fetchReactionSummaries([postId]);
-    } catch (err: any) {
-      notify(`Couldn't remove reaction: ${err.message}`);
+      notify(`Couldn't update reaction: ${err.message}`);
     } finally {
       setIsReacting(null);
     }
@@ -907,7 +900,7 @@ export default function Dashboard() {
     isListExchangeItemModalOpen, setIsListExchangeItemModalOpen, handleListInventoryItem,
     isBuyingItem, handleBuyExchangeItem, myInventory,
     myBadges, handleSetFeaturedBadge,
-    myReactions, postReactions, stickerCatalog, isReacting, handleReact, handleRemoveReaction,
+    myReactions, postReactions, stickerCatalog, isReacting, handleReact,
     departments, myMembership, setMyMembership, myPendingDeptRequest, setMyPendingDeptRequest,
     selectedDept, setSelectedDept, deptMembers, isDeptLoading,
     handleOpenDept, handleJoinRequest, handleLeaveDept, handleApproveMember, handleRemoveMember,
@@ -1130,7 +1123,8 @@ export default function Dashboard() {
             <WalletWidget />
             <OfficePerksWidget />
 
-            {/* Employee Exchange */}
+            {/* Employee Exchange — resale market, off by default behind the `exchange` flag */}
+            {appFeatures["exchange"] === true && (
             <div className="bg-surface rounded-2xl border border-edge overflow-hidden shadow-sm">
               <div className="p-5 border-t border-edge-soft bg-canvas/30">
                 <div className="flex justify-between items-center mb-4">
@@ -1182,6 +1176,7 @@ export default function Dashboard() {
                 </div>
               </div>
             </div>
+            )}
 
             <NetworkWidget />
           </aside>
@@ -1193,7 +1188,7 @@ export default function Dashboard() {
         <ShareModal />
         <ProfileModal />
         <SendCoinsModal />
-        <ListExchangeItemModal />
+        {appFeatures["exchange"] === true && <ListExchangeItemModal />}
         <PostImageModal />
       </div>
     </DashboardContext.Provider>

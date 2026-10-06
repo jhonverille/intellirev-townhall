@@ -68,67 +68,14 @@ CREATE TYPE "storage"."buckettype" AS ENUM (
 ALTER TYPE "storage"."buckettype" OWNER TO "supabase_storage_admin";
 
 
-CREATE OR REPLACE FUNCTION "public"."enforce_sticker_ownership"() RETURNS "trigger"
-    LANGUAGE "plpgsql" SECURITY DEFINER
-    SET "search_path" TO 'public'
-    AS $$
-declare
-  v_row      jsonb := to_jsonb(NEW);
-  v_author   uuid;
-  v_text     text;
-  v_unowned  text;
-begin
-  v_author := coalesce(v_row->>'author_id', v_row->>'user_id')::uuid;
-
-  -- Only validate text this user actually wrote. A share copies the ORIGINAL post's content
-  -- verbatim, so validating that would block you from sharing a post whose author used a
-  -- sticker you don't own — the sharer's own words live in share_comment.
-  if (v_row ? 'shared_post_id') and (v_row->>'shared_post_id') is not null then
-    v_text := coalesce(v_row->>'share_comment', '');
-  else
-    v_text := coalesce(v_row->>'content', '') || ' ' || coalesce(v_row->>'share_comment', '');
-  end if;
-
-  if v_text is null or v_text = '' then
-    return NEW;
-  end if;
-
-  with codes as (
-    select distinct m[1] as code
-    from regexp_matches(lower(v_text), ':([a-z0-9_]+):', 'g') as m
-  )
-  select string_agg(':' || c.code || ':', ', ' order by ':' || c.code || ':')
-    into v_unowned
-  from codes c
-  join internal_content ic
-    on lower(ic.shortcode) = c.code
-   and ic.content_type = 'sticker'
-  where not exists (
-    select 1 from user_inventory ui
-    where ui.user_id = v_author and ui.content_id = ic.id
-  );
-
-  if v_unowned is not null then
-    raise exception 'You do not own % — buy it from the sticker shop to use it.', v_unowned
-      using errcode = 'check_violation';
-  end if;
-
-  return NEW;
-end;
-$$;
-
-
-ALTER FUNCTION "public"."enforce_sticker_ownership"() OWNER TO "postgres";
-
-
-CREATE OR REPLACE FUNCTION "public"."get_post_reaction_summary"("p_post_ids" "uuid"[]) RETURNS TABLE("post_id" "uuid", "sticker_title" "text", "sticker_url" "text", "reaction_count" bigint)
+CREATE OR REPLACE FUNCTION "public"."get_post_reaction_summary"("p_post_ids" "uuid"[]) RETURNS TABLE("post_id" "uuid", "content_id" "uuid", "sticker_title" "text", "sticker_url" "text", "reaction_count" bigint)
     LANGUAGE "sql" STABLE
     SET "search_path" TO 'public'
     AS $$
-  select r.post_id, r.sticker_title, r.sticker_url, count(*)
+  select r.post_id, r.content_id, r.sticker_title, r.sticker_url, count(*)
   from post_reactions r
   where r.post_id = any (p_post_ids)
-  group by r.post_id, r.sticker_title, r.sticker_url
+  group by r.post_id, r.content_id, r.sticker_title, r.sticker_url
   order by r.post_id, count(*) desc;
 $$;
 
@@ -686,19 +633,9 @@ begin
     raise exception 'Only stickers can be used as reactions';
   end if;
 
-  if not exists (
-    select 1 from user_inventory where user_id = v_user and content_id = p_content_id
-  ) then
-    raise exception 'You do not own this sticker';
-  end if;
-
   insert into post_reactions (user_id, post_id, content_id, sticker_title, sticker_url)
     values (v_user, p_post_id, p_content_id, v_title, v_url)
-  on conflict (user_id, post_id) do update
-    set content_id    = excluded.content_id,
-        sticker_title = excluded.sticker_title,
-        sticker_url   = excluded.sticker_url,
-        created_at    = now();
+  on conflict (user_id, post_id, content_id) do nothing;
 end;
 $$;
 
@@ -3273,7 +3210,7 @@ ALTER TABLE ONLY "public"."post_reactions"
 
 
 ALTER TABLE ONLY "public"."post_reactions"
-    ADD CONSTRAINT "post_reactions_user_id_post_id_key" UNIQUE ("user_id", "post_id");
+    ADD CONSTRAINT "post_reactions_user_post_sticker_key" UNIQUE ("user_id", "post_id", "content_id");
 
 
 
@@ -3486,14 +3423,6 @@ CREATE UNIQUE INDEX "objects_bucket_id_name_version_key" ON "storage"."objects" 
 
 
 CREATE UNIQUE INDEX "vector_indexes_name_bucket_id_idx" ON "storage"."vector_indexes" USING "btree" ("name", "bucket_id");
-
-
-
-CREATE OR REPLACE TRIGGER "tr_enforce_sticker_ownership_comments" BEFORE INSERT OR UPDATE OF "content" ON "public"."post_comments" FOR EACH ROW EXECUTE FUNCTION "public"."enforce_sticker_ownership"();
-
-
-
-CREATE OR REPLACE TRIGGER "tr_enforce_sticker_ownership_posts" BEFORE INSERT OR UPDATE OF "content", "share_comment" ON "public"."posts" FOR EACH ROW EXECUTE FUNCTION "public"."enforce_sticker_ownership"();
 
 
 
@@ -4124,12 +4053,6 @@ GRANT USAGE ON SCHEMA "storage" TO "authenticated";
 GRANT USAGE ON SCHEMA "storage" TO "service_role";
 GRANT ALL ON SCHEMA "storage" TO "supabase_storage_admin" WITH GRANT OPTION;
 GRANT ALL ON SCHEMA "storage" TO "dashboard_user";
-
-
-
-GRANT ALL ON FUNCTION "public"."enforce_sticker_ownership"() TO "anon";
-GRANT ALL ON FUNCTION "public"."enforce_sticker_ownership"() TO "authenticated";
-GRANT ALL ON FUNCTION "public"."enforce_sticker_ownership"() TO "service_role";
 
 
 
