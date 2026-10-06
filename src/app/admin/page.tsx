@@ -28,6 +28,8 @@ import {
 } from "lucide-react";
 import { contentTypeIcon } from "@/lib/contentType";
 
+import { notify } from "@/lib/notify";
+
 export default function AdminDashboard() {
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState<any>(null);
@@ -72,6 +74,21 @@ export default function AdminDashboard() {
   const [selectedBadgeId, setSelectedBadgeId] = useState('');
   const [grantReason, setGrantReason] = useState('');
   const [isGranting, setIsGranting] = useState(false);
+
+  // Escape closes whichever inline dialog is open.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setEditingUser(null);
+      setEditingDept(null);
+      setEditingPerk(null);
+      setTransferUser(null);
+      setEditingBadge(null);
+      setBadgeUser(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     const checkAdmin = async () => {
@@ -144,7 +161,7 @@ export default function AdminDashboard() {
       setBadges([data, ...badges]);
       setNewBadge({ name: '', description: '', icon: '🏆', color: '#f59e0b', tier: 'standard' });
     } else if (error) {
-      alert(`Failed to create badge: ${error.message}`);
+      notify(`Failed to create badge: ${error.message}`);
     }
     setIsBadgeSubmitting(false);
   };
@@ -171,7 +188,7 @@ export default function AdminDashboard() {
       setBadges(badges.map(b => b.id === editingBadge.id ? data : b));
       setEditingBadge(null);
     } else if (error) {
-      alert(`Failed to update badge: ${error.message}`);
+      notify(`Failed to update badge: ${error.message}`);
     }
     setIsBadgeSubmitting(false);
   };
@@ -191,7 +208,7 @@ export default function AdminDashboard() {
   };
 
   const handleGrantBadge = async () => {
-    if (!badgeUser || !selectedBadgeId) { alert("Please select a badge to award."); return; }
+    if (!badgeUser || !selectedBadgeId) { notify("Please select a badge to award."); return; }
     setIsGranting(true);
 
     // NOTE: unlike handleTransferUser, this is ADDITIVE. Do not delete existing rows here —
@@ -203,7 +220,7 @@ export default function AdminDashboard() {
     });
 
     if (error) {
-      alert(`Failed to award badge: ${error.message}`);
+      notify(`Failed to award badge: ${error.message}`);
       setIsGranting(false);
       return;
     }
@@ -219,7 +236,7 @@ export default function AdminDashboard() {
 
     const { error } = await supabase.rpc("revoke_badge", { p_user_badge_id: userBadgeId });
     if (error) {
-      alert(`Failed to revoke badge: ${error.message}`);
+      notify(`Failed to revoke badge: ${error.message}`);
       return;
     }
     setBadgeUserGrants(prev => prev.filter(g => g.id !== userBadgeId));
@@ -258,7 +275,7 @@ export default function AdminDashboard() {
    */
   const uploadStickerArt = async (file: File): Promise<string | null> => {
     if (file.size > 524288) {
-      alert(`That file is ${(file.size / 1024).toFixed(0)}KB. Sticker art must be under 512KB — animated GIFs get heavy fast, and these render at 40px in the picker.`);
+      notify(`That file is ${(file.size / 1024).toFixed(0)}KB. Sticker art must be under 512KB — animated GIFs get heavy fast, and these render at 40px in the picker.`);
       return null;
     }
     const ext = file.name.split(".").pop()?.toLowerCase() || "png";
@@ -271,7 +288,7 @@ export default function AdminDashboard() {
       contentType: file.type,
       cacheControl: "31536000",
     });
-    if (error) { alert(`Sticker upload failed: ${error.message}`); return null; }
+    if (error) { notify(`Sticker upload failed: ${error.message}`); return null; }
 
     return supabase.storage.from("stickers").getPublicUrl(filePath).data.publicUrl;
   };
@@ -327,7 +344,7 @@ export default function AdminDashboard() {
       setPerks(perks.map(p => p.id === editingPerk.id ? data : p));
       setEditingPerk(null);
     } else if (error) {
-      alert(`Failed to update perk: ${error.message}`);
+      notify(`Failed to update perk: ${error.message}`);
     }
     setIsPerkSubmitting(false);
   };
@@ -359,9 +376,9 @@ export default function AdminDashboard() {
       }
       setDepartments([...departments, data]);
       setNewDept({ name: '', description: '', color: '#3b82f6', head_id: '' });
-      alert("Department created successfully.");
+      notify("Department created successfully.");
     } else if (error) {
-      alert(`Error: ${error.message}`);
+      notify(`Error: ${error.message}`);
     }
     setIsDeptSubmitting(false);
   };
@@ -413,7 +430,7 @@ export default function AdminDashboard() {
       setDepartments(departments.map(d => d.id === editingDept.id ? data : d));
       setEditingDept(null);
     } else if (error) {
-      alert(`Error: ${error.message}`);
+      notify(`Error: ${error.message}`);
     }
     setIsDeptSubmitting(false);
   };
@@ -425,7 +442,7 @@ export default function AdminDashboard() {
   };
 
   const handleTransferUser = async () => {
-    if (!transferUser || !transferDeptId) { alert("Please select a target department."); return; }
+    if (!transferUser || !transferDeptId) { notify("Please select a target department."); return; }
     setIsDeptSubmitting(true);
 
     // Remove from current dept
@@ -448,31 +465,31 @@ export default function AdminDashboard() {
       }
       setTransferUser(null);
       setTransferDeptId('');
-      alert("User transferred successfully!");
+      notify("User transferred successfully!");
     } else {
-      alert(`Transfer failed: ${error.message}`);
+      notify(`Transfer failed: ${error.message}`);
     }
     setIsDeptSubmitting(false);
   };
 
   if (loading) {
-     return <div className="min-h-screen flex items-center justify-center bg-slate-50"><RefreshCcw className="w-8 h-8 animate-spin text-primary-600" /></div>;
+     return <div className="min-h-screen flex items-center justify-center bg-canvas"><RefreshCcw className="w-8 h-8 animate-spin text-primary-600" /></div>;
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <nav className="bg-white border-b border-slate-200 sticky top-0 z-50">
+    <div className="min-h-screen bg-canvas">
+      <nav className="bg-surface border-b border-edge sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16 items-center">
             <div className="flex items-center gap-2 cursor-pointer" onClick={() => router.push('/')}>
-              <div className="w-8 h-8 bg-slate-900 rounded-lg flex items-center justify-center text-white font-black text-xl">
+              <div className="w-8 h-8 bg-primary-600 rounded-lg flex items-center justify-center text-white font-bold text-xl">
                 T
               </div>
-              <span className="font-bold text-lg tracking-tight text-slate-800">Townhall Admin Panel</span>
+              <span className="font-semibold text-lg tracking-tight text-fg">Townhall Admin Panel</span>
             </div>
             <div className="flex items-center gap-4">
-               <button onClick={() => router.push('/')} className="text-sm font-medium text-slate-500 hover:text-primary-600">Back to App</button>
-               <div className="h-8 w-8 bg-primary-100 text-primary-700 rounded-full flex items-center justify-center font-bold text-xs ring-2 ring-white">
+               <button onClick={() => router.push('/')} className="text-sm font-medium text-muted hover:text-primary-600">Back to App</button>
+               <div className="h-8 w-8 bg-primary-100 text-primary-700 rounded-full flex items-center justify-center font-semibold text-xs ring-2 ring-surface">
                   {currentUser?.full_name?.charAt(0)}
                </div>
             </div>
@@ -484,31 +501,31 @@ export default function AdminDashboard() {
          <aside className="lg:col-span-1 space-y-2">
             <button 
                onClick={() => setActiveTab('users')}
-               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${activeTab === 'users' ? 'bg-primary-600 text-white shadow-md' : 'text-slate-600 hover:bg-slate-200 bg-slate-100'}`}
+               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${activeTab === 'users' ? 'bg-primary-600 text-white shadow-md' : 'text-fg-2 hover:bg-surface-3 bg-surface-2'}`}
             >
                <Users className="w-4 h-4" /> Employee Directory
             </button>
             <button 
                onClick={() => setActiveTab('departments')}
-               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${activeTab === 'departments' ? 'bg-primary-600 text-white shadow-md' : 'text-slate-600 hover:bg-slate-200 bg-slate-100'}`}
+               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${activeTab === 'departments' ? 'bg-primary-600 text-white shadow-md' : 'text-fg-2 hover:bg-surface-3 bg-surface-2'}`}
             >
                <Building2 className="w-4 h-4" /> Departments
             </button>
             <button 
                onClick={() => setActiveTab('perks')}
-               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${activeTab === 'perks' ? 'bg-primary-600 text-white shadow-md' : 'text-slate-600 hover:bg-slate-200 bg-slate-100'}`}
+               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${activeTab === 'perks' ? 'bg-primary-600 text-white shadow-md' : 'text-fg-2 hover:bg-surface-3 bg-surface-2'}`}
             >
                <Film className="w-4 h-4" /> Office Perks Management
             </button>
             <button
                onClick={() => setActiveTab('badges')}
-               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${activeTab === 'badges' ? 'bg-primary-600 text-white shadow-md' : 'text-slate-600 hover:bg-slate-200 bg-slate-100'}`}
+               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${activeTab === 'badges' ? 'bg-primary-600 text-white shadow-md' : 'text-fg-2 hover:bg-surface-3 bg-surface-2'}`}
             >
                <Award className="w-4 h-4" /> Recognition Badges
             </button>
             <button
                onClick={() => setActiveTab('nav')}
-               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${activeTab === 'nav' ? 'bg-primary-600 text-white shadow-md' : 'text-slate-600 hover:bg-slate-200 bg-slate-100'}`}
+               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${activeTab === 'nav' ? 'bg-primary-600 text-white shadow-md' : 'text-fg-2 hover:bg-surface-3 bg-surface-2'}`}
             >
                <LayoutList className="w-4 h-4" /> Navigation Elements
             </button>
@@ -517,33 +534,33 @@ export default function AdminDashboard() {
          <div className="lg:col-span-3">
             {/* =========== USERS =========== */}
             {activeTab === 'users' && (
-               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                  <div className="p-6 border-b border-slate-100 flex justify-between items-center">
-                     <h2 className="text-lg font-bold text-slate-800">User Management</h2>
+               <div className="bg-surface rounded-2xl border border-edge shadow-sm overflow-hidden">
+                  <div className="p-6 border-b border-edge-soft flex justify-between items-center">
+                     <h2 className="text-lg font-semibold text-fg">User Management</h2>
                      <div className="relative">
-                        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
                         <input
                            type="text"
                            placeholder="Search employees..."
                            value={userSearchQuery}
                            onChange={(e) => setUserSearchQuery(e.target.value)}
-                           className="pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                           className="pl-9 pr-4 py-2 bg-canvas border border-edge rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
                         />
                      </div>
                   </div>
                   <div className="overflow-x-auto">
                      <table className="w-full text-left border-collapse">
                         <thead>
-                           <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider font-bold">
-                              <th className="p-4 border-b border-slate-200">User</th>
-                              <th className="p-4 border-b border-slate-200">Role</th>
-                              <th className="p-4 border-b border-slate-200">Department</th>
-                              <th className="p-4 border-b border-slate-200">Balance</th>
-                              <th className="p-4 border-b border-slate-200">Status</th>
-                              <th className="p-4 border-b border-slate-200 text-right">Actions</th>
+                           <tr className="bg-canvas text-muted text-xs uppercase tracking-wider font-semibold">
+                              <th className="p-4 border-b border-edge">User</th>
+                              <th className="p-4 border-b border-edge">Role</th>
+                              <th className="p-4 border-b border-edge">Department</th>
+                              <th className="p-4 border-b border-edge">Balance</th>
+                              <th className="p-4 border-b border-edge">Status</th>
+                              <th className="p-4 border-b border-edge text-right">Actions</th>
                            </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-edge-soft">
                            {(() => {
                               const q = userSearchQuery.trim().toLowerCase();
                               const filteredUsers = q
@@ -558,7 +575,7 @@ export default function AdminDashboard() {
                               if (filteredUsers.length === 0) {
                                  return (
                                     <tr>
-                                       <td colSpan={6} className="p-8 text-center text-slate-400 text-xs font-bold uppercase tracking-widest">
+                                       <td colSpan={6} className="p-8 text-center text-muted text-xs font-semibold uppercase tracking-widest">
                                           {q ? `No employees match "${userSearchQuery}"` : "No employees found."}
                                        </td>
                                     </tr>
@@ -566,41 +583,41 @@ export default function AdminDashboard() {
                               }
 
                               return filteredUsers.map(user => (
-                                 <tr key={user.id} className="hover:bg-slate-50/50 transition-colors">
+                                 <tr key={user.id} className="hover:bg-surface-2/50 transition-colors">
                                     <td className="p-4">
                                        <div className="flex items-center gap-3">
-                                          <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600">
+                                          <div className="w-8 h-8 rounded-full bg-surface-3 flex items-center justify-center text-xs font-semibold text-fg-2">
                                              {user.full_name?.charAt(0) || '?'}
                                           </div>
                                           <div>
-                                             <p className="text-sm font-bold text-slate-800">{user.full_name}</p>
-                                             <p className="text-xs text-slate-500 font-mono tracking-tighter">{user.id.split('-')[0]}...</p>
+                                             <p className="text-sm font-semibold text-fg">{user.full_name}</p>
+                                             <p className="text-xs text-muted font-mono tracking-tighter">{user.id.split('-')[0]}...</p>
                                           </div>
                                        </div>
                                     </td>
                                     <td className="p-4">
-                                       <span className={`inline-flex items-center px-2 py-1 rounded text-xs font-bold uppercase tracking-widest ${user.role === 'admin' ? 'bg-purple-100 text-purple-700' : 'bg-slate-100 text-slate-600'}`}>
+                                       <span className={`inline-flex items-center px-2 py-1 rounded text-xs font-semibold uppercase tracking-widest ${user.role === 'admin' ? 'bg-purple-100 dark:bg-purple-500/15 text-purple-700 dark:text-purple-400' : 'bg-surface-2 text-fg-2'}`}>
                                           {user.role}
                                        </span>
                                     </td>
-                                    <td className="p-4 text-sm text-slate-600">{user.department || <span className="text-slate-300 italic text-xs">Unassigned</span>}</td>
-                                    <td className="p-4 text-sm font-bold text-slate-700">{user.balance} ¢</td>
+                                    <td className="p-4 text-sm text-fg-2">{user.department || <span className="text-faint italic text-xs">Unassigned</span>}</td>
+                                    <td className="p-4 text-sm font-semibold text-fg-2">{user.balance} ¢</td>
                                     <td className="p-4">
                                        {user.is_active ? (
-                                          <span className="flex items-center gap-1 text-xs font-bold text-emerald-600"><CheckCircle2 className="w-3 h-3" /> Active</span>
+                                          <span className="flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400"><CheckCircle2 className="w-3 h-3" /> Active</span>
                                        ) : (
-                                          <span className="flex items-center gap-1 text-xs font-bold text-red-600"><XCircle className="w-3 h-3" /> Deactivated</span>
+                                          <span className="flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400"><XCircle className="w-3 h-3" /> Deactivated</span>
                                        )}
                                     </td>
                                     <td className="p-4 text-right">
                                        <div className="flex justify-end gap-1">
-                                          <button onClick={() => { setTransferUser(user); setTransferDeptId(departments.find(d => d.name === user.department)?.id || ''); }} className="text-slate-400 hover:text-indigo-600 p-1 transition-colors" title="Transfer department">
+                                          <button onClick={() => { setTransferUser(user); setTransferDeptId(departments.find(d => d.name === user.department)?.id || ''); }} className="text-muted hover:text-primary-600 p-1 transition-colors" title="Transfer department">
                                              <ArrowRightLeft className="w-4 h-4" />
                                           </button>
-                                          <button onClick={() => openBadgeModal(user)} className="text-slate-400 hover:text-amber-600 p-1 transition-colors" title="Manage badges">
+                                          <button onClick={() => openBadgeModal(user)} className="text-muted hover:text-amber-600 dark:hover:text-amber-400 p-1 transition-colors" title="Manage badges">
                                              <Award className="w-4 h-4" />
                                           </button>
-                                          <button onClick={() => setEditingUser(user)} className="text-slate-400 hover:text-primary-600 p-1 transition-colors" title="Edit user">
+                                          <button onClick={() => setEditingUser(user)} className="text-muted hover:text-primary-600 p-1 transition-colors" title="Edit user">
                                              <Edit className="w-4 h-4" />
                                           </button>
                                        </div>
@@ -618,16 +635,16 @@ export default function AdminDashboard() {
             {activeTab === 'departments' && (
                <div className="space-y-6">
                   {/* Create Department Form */}
-                  <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-                     <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2"><Plus className="w-4 h-4 text-primary-600" /> Create New Department</h2>
+                  <div className="bg-surface rounded-2xl border border-edge p-6 shadow-sm">
+                     <h2 className="text-lg font-semibold text-fg mb-4 flex items-center gap-2"><Plus className="w-4 h-4 text-primary-600" /> Create New Department</h2>
                      <form onSubmit={handleCreateDept} className="grid grid-cols-2 gap-4">
                         <div>
-                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Department Name *</label>
-                           <input required type="text" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newDept.name} onChange={e => setNewDept({...newDept, name: e.target.value})} placeholder="e.g. Engineering" />
+                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Department Name *</label>
+                           <input required type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newDept.name} onChange={e => setNewDept({...newDept, name: e.target.value})} placeholder="e.g. Engineering" />
                         </div>
                         <div>
-                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Department Head (Optional)</label>
-                           <select className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newDept.head_id} onChange={e => setNewDept({...newDept, head_id: e.target.value})}>
+                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Department Head (Optional)</label>
+                           <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newDept.head_id} onChange={e => setNewDept({...newDept, head_id: e.target.value})}>
                               <option value="">— No Head Yet —</option>
                               {users.filter(u => u.is_active).map(u => (
                                  <option key={u.id} value={u.id}>{u.full_name} ({u.job_title || u.role})</option>
@@ -635,18 +652,18 @@ export default function AdminDashboard() {
                            </select>
                         </div>
                         <div className="col-span-2">
-                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Description</label>
-                           <input type="text" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newDept.description} onChange={e => setNewDept({...newDept, description: e.target.value})} placeholder="What does this department do?" />
+                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Description</label>
+                           <input type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newDept.description} onChange={e => setNewDept({...newDept, description: e.target.value})} placeholder="What does this department do?" />
                         </div>
                         <div>
-                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Theme Color</label>
+                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Theme Color</label>
                            <div className="flex gap-2 items-center">
-                              <input type="color" className="h-9 w-12 rounded border border-slate-200 cursor-pointer" value={newDept.color} onChange={e => setNewDept({...newDept, color: e.target.value})} />
-                              <span className="text-xs font-mono text-slate-500">{newDept.color}</span>
+                              <input type="color" className="h-9 w-12 rounded border border-edge cursor-pointer" value={newDept.color} onChange={e => setNewDept({...newDept, color: e.target.value})} />
+                              <span className="text-xs font-mono text-muted">{newDept.color}</span>
                            </div>
                         </div>
                         <div className="flex items-end">
-                           <button type="submit" disabled={isDeptSubmitting} className="bg-primary-600 hover:bg-primary-700 text-white px-5 py-2.5 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors disabled:opacity-50 w-full justify-center">
+                           <button type="submit" disabled={isDeptSubmitting} className="bg-primary-600 hover:bg-primary-700 text-white px-5 py-2.5 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors disabled:opacity-50 w-full justify-center">
                               <Plus className="w-4 h-4" /> Create Department
                            </button>
                         </div>
@@ -654,33 +671,33 @@ export default function AdminDashboard() {
                   </div>
 
                   {/* Department List */}
-                  <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                     <div className="p-6 border-b border-slate-100">
-                        <h2 className="text-lg font-bold text-slate-800">Active Departments ({departments.length})</h2>
+                  <div className="bg-surface rounded-2xl border border-edge shadow-sm overflow-hidden">
+                     <div className="p-6 border-b border-edge-soft">
+                        <h2 className="text-lg font-semibold text-fg">Active Departments ({departments.length})</h2>
                      </div>
                      {departments.length === 0 && (
-                        <div className="p-12 text-center text-slate-400">
+                        <div className="p-12 text-center text-muted">
                            <Building2 className="w-10 h-10 mx-auto mb-3 opacity-20" />
-                           <p className="text-xs font-bold uppercase tracking-widest">No departments yet.</p>
+                           <p className="text-xs font-semibold uppercase tracking-widest">No departments yet.</p>
                         </div>
                      )}
-                     <div className="divide-y divide-slate-100">
+                     <div className="divide-y divide-edge-soft">
                         {departments.map(dept => (
-                           <div key={dept.id} className="p-5 flex items-center gap-4 hover:bg-slate-50/50 transition-colors">
+                           <div key={dept.id} className="p-5 flex items-center gap-4 hover:bg-surface-2/50 transition-colors">
                               <div className="w-3 h-10 rounded-full shrink-0" style={{ backgroundColor: dept.color || '#3b82f6' }} />
                               <div className="flex-1 min-w-0">
-                                 <p className="font-bold text-slate-800">{dept.name}</p>
-                                 <p className="text-xs text-slate-500 line-clamp-1">{dept.description}</p>
+                                 <p className="font-semibold text-fg">{dept.name}</p>
+                                 <p className="text-xs text-muted line-clamp-1">{dept.description}</p>
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
                                  <Crown className="w-3 h-3 text-amber-500" />
-                                 <span className="text-[10px] font-bold text-slate-500 uppercase">{dept.head?.full_name || 'No Head'}</span>
+                                 <span className="text-2xs font-semibold text-muted uppercase">{dept.head?.full_name || 'No Head'}</span>
                               </div>
                               <div className="flex gap-1 shrink-0">
-                                 <button onClick={() => setEditingDept({ ...dept, head_id: dept.head_id || '' })} className="text-slate-400 hover:text-primary-600 p-1.5 transition-colors rounded-lg hover:bg-primary-50" title="Edit">
+                                 <button onClick={() => setEditingDept({ ...dept, head_id: dept.head_id || '' })} className="text-muted hover:text-primary-600 p-1.5 transition-colors rounded-lg hover:bg-primary-50" title="Edit">
                                     <Edit className="w-4 h-4" />
                                  </button>
-                                 <button onClick={() => handleDeleteDept(dept.id)} className="text-slate-400 hover:text-red-600 p-1.5 transition-colors rounded-lg hover:bg-red-50" title="Deactivate">
+                                 <button onClick={() => handleDeleteDept(dept.id)} className="text-muted hover:text-red-600 dark:hover:text-red-400 p-1.5 transition-colors rounded-lg hover:bg-red-50 dark:hover:bg-red-500/20 dark:hover:bg-red-500/15" title="Deactivate">
                                     <Trash2 className="w-4 h-4" />
                                  </button>
                               </div>
@@ -694,35 +711,35 @@ export default function AdminDashboard() {
             {/* =========== PERKS =========== */}
             {activeTab === 'perks' && (
                <div className="space-y-6">
-                  <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-                     <h2 className="text-lg font-bold text-slate-800 mb-4">Add New Office Perk</h2>
+                  <div className="bg-surface rounded-2xl border border-edge p-6 shadow-sm">
+                     <h2 className="text-lg font-semibold text-fg mb-4">Add New Office Perk</h2>
                      <form onSubmit={handleCreatePerk} className="grid grid-cols-2 gap-4">
                         <div className="col-span-2 sm:col-span-1">
-                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Title</label>
-                           <input required type="text" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newPerk.title} onChange={e => setNewPerk({...newPerk, title: e.target.value})} />
+                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Title</label>
+                           <input required type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newPerk.title} onChange={e => setNewPerk({...newPerk, title: e.target.value})} />
                         </div>
                         <div className="col-span-2 sm:col-span-1">
-                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Price (Coins)</label>
-                           <input required type="number" min="0" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newPerk.price} onChange={e => setNewPerk({...newPerk, price: parseInt(e.target.value)})} />
+                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Price (Coins)</label>
+                           <input required type="number" min="0" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newPerk.price} onChange={e => setNewPerk({...newPerk, price: parseInt(e.target.value)})} />
                         </div>
                         <div className="col-span-2 sm:col-span-1">
-                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Type</label>
-                           <select className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newPerk.content_type} onChange={e => setNewPerk({...newPerk, content_type: e.target.value})}>
+                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Type</label>
+                           <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newPerk.content_type} onChange={e => setNewPerk({...newPerk, content_type: e.target.value})}>
                               <option value="movie">Movie</option>
                               <option value="game">Game</option>
                               <option value="sticker">Sticker</option>
                            </select>
                         </div>
                         <div className="col-span-2 sm:col-span-1">
-                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">{newPerk.content_type === 'sticker' ? 'Sticker Art' : 'Thumbnail URL'}</label>
+                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">{newPerk.content_type === 'sticker' ? 'Sticker Art' : 'Thumbnail URL'}</label>
                            {newPerk.content_type === 'sticker' ? (
                               <div className="flex items-center gap-3">
-                                 <div className="w-12 h-12 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                                 <div className="w-12 h-12 rounded-lg border border-edge bg-canvas flex items-center justify-center overflow-hidden shrink-0">
                                     {newPerk.thumbnail_url
                                        ? <img src={newPerk.thumbnail_url} alt="" className="w-full h-full object-contain" />
                                        : <span className="text-lg">✨</span>}
                                  </div>
-                                 <label className={`flex-1 text-center text-xs font-bold px-3 py-2.5 rounded-lg border border-dashed transition-colors ${isUploadingArt ? 'text-slate-400 border-slate-200 cursor-wait' : 'text-primary-600 border-primary-300 hover:bg-primary-50 cursor-pointer'}`}>
+                                 <label className={`flex-1 text-center text-xs font-semibold px-3 py-2.5 rounded-lg border border-dashed transition-colors ${isUploadingArt ? 'text-muted border-edge cursor-wait' : 'text-primary-600 border-primary-300 hover:bg-primary-50 cursor-pointer'}`}>
                                     {isUploadingArt ? 'Uploading…' : newPerk.thumbnail_url ? 'Replace art' : 'Upload art (GIF, PNG, WebP)'}
                                     <input
                                        type="file"
@@ -748,63 +765,63 @@ export default function AdminDashboard() {
                                  </label>
                               </div>
                            ) : (
-                              <input type="url" placeholder="https://..." className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newPerk.thumbnail_url} onChange={e => setNewPerk({...newPerk, thumbnail_url: e.target.value})} />
+                              <input type="url" placeholder="https://..." className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newPerk.thumbnail_url} onChange={e => setNewPerk({...newPerk, thumbnail_url: e.target.value})} />
                            )}
                            {newPerk.content_type === 'sticker' && (
-                              <p className="text-[10px] text-slate-400 mt-1.5 leading-relaxed">Animated GIFs work — they play wherever the sticker appears. Max 512KB; square art looks best.</p>
+                              <p className="text-2xs text-muted mt-1.5 leading-relaxed">Animated GIFs work — they play wherever the sticker appears. Max 512KB; square art looks best.</p>
                            )}
                         </div>
                         {newPerk.content_type === 'sticker' && (
                         <div className="col-span-2">
-                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Shortcode <span className="text-slate-400 font-normal normal-case tracking-normal">(what people type in a comment)</span></label>
+                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Shortcode <span className="text-muted font-normal normal-case tracking-normal">(what people type in a comment)</span></label>
                            <div className="flex items-center gap-2">
-                              <span className="text-slate-400 font-mono text-sm">:</span>
+                              <span className="text-muted font-mono text-sm">:</span>
                               <input
                                  type="text"
                                  placeholder={slugifyShortcode(newPerk.title) || 'party_parrot'}
-                                 className="flex-1 bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm font-mono"
+                                 className="flex-1 bg-canvas border border-edge rounded-lg p-2.5 text-sm font-mono"
                                  value={newPerk.shortcode}
                                  onChange={e => setNewPerk({ ...newPerk, shortcode: e.target.value })}
                               />
-                              <span className="text-slate-400 font-mono text-sm">:</span>
+                              <span className="text-muted font-mono text-sm">:</span>
                            </div>
-                           <p className="text-[10px] text-slate-400 mt-1.5 leading-relaxed">
-                              Leave blank to derive it from the title automatically — &quot;{newPerk.title || 'Party Parrot'}&quot; becomes <span className="font-mono text-slate-500">:{slugifyShortcode(newPerk.shortcode || newPerk.title) || 'party_parrot'}:</span>
+                           <p className="text-2xs text-muted mt-1.5 leading-relaxed">
+                              Leave blank to derive it from the title automatically — &quot;{newPerk.title || 'Party Parrot'}&quot; becomes <span className="font-mono text-muted">:{slugifyShortcode(newPerk.shortcode || newPerk.title) || 'party_parrot'}:</span>
                            </p>
                         </div>
                         )}
                         {newPerk.content_type !== 'sticker' && (
                         <div className="col-span-2">
-                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Content URL <span className="text-slate-400 font-normal normal-case tracking-normal">(Watch / Play destination)</span></label>
-                           <input type="url" placeholder="https://..." className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newPerk.content_url} onChange={e => setNewPerk({...newPerk, content_url: e.target.value})} />
+                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Content URL <span className="text-muted font-normal normal-case tracking-normal">(Watch / Play destination)</span></label>
+                           <input type="url" placeholder="https://..." className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newPerk.content_url} onChange={e => setNewPerk({...newPerk, content_url: e.target.value})} />
                         </div>
                         )}
                         <div className="col-span-2">
-                           <button type="submit" disabled={isSubmitting} className="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-50">
+                           <button type="submit" disabled={isSubmitting} className="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-50">
                               <Plus className="w-4 h-4" /> Add Perk
                            </button>
                         </div>
                      </form>
                   </div>
 
-                  <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                     <div className="p-6 border-b border-slate-100">
-                        <h2 className="text-lg font-bold text-slate-800">Current Perks Inventory</h2>
+                  <div className="bg-surface rounded-2xl border border-edge shadow-sm overflow-hidden">
+                     <div className="p-6 border-b border-edge-soft">
+                        <h2 className="text-lg font-semibold text-fg">Current Perks Inventory</h2>
                      </div>
                      <div className="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                         {perks.map(perk => (
-                           <div key={perk.id} className="border border-slate-200 rounded-xl p-4 bg-slate-50 flex gap-3">
-                              <div className="w-12 h-12 bg-white border border-slate-200 rounded flex items-center justify-center shrink-0 overflow-hidden">
+                           <div key={perk.id} className="border border-edge rounded-xl p-4 bg-canvas flex gap-3">
+                              <div className="w-12 h-12 bg-surface border border-edge rounded flex items-center justify-center shrink-0 overflow-hidden">
                                  {perk.thumbnail_url ? <img src={perk.thumbnail_url} alt={perk.title} className="w-full h-full object-cover" /> : contentTypeIcon(perk.content_type, "w-5 h-5")}
                               </div>
                               <div className="flex-1 min-w-0">
-                                 <p className="font-bold text-slate-800 text-sm line-clamp-1">{perk.title}</p>
+                                 <p className="font-semibold text-fg text-sm line-clamp-1">{perk.title}</p>
                                  <div className="flex items-center gap-2 mt-1">
-                                    <span className="text-[10px] font-black text-primary-600">{perk.price} ¢</span>
-                                    <span className="text-[8px] bg-slate-200 text-slate-500 px-1 py-0.5 rounded uppercase font-bold">{perk.content_type}</span>
+                                    <span className="text-2xs font-bold text-primary-600">{perk.price} ¢</span>
+                                    <span className="text-2xs bg-surface-3 text-muted px-1 py-0.5 rounded uppercase font-semibold">{perk.content_type}</span>
                                  </div>
                               </div>
-                              <button onClick={() => setEditingPerk({ ...perk })} className="text-slate-400 hover:text-primary-600 p-1.5 h-fit transition-colors rounded-lg hover:bg-primary-50 shrink-0" title="Edit">
+                              <button onClick={() => setEditingPerk({ ...perk })} className="text-muted hover:text-primary-600 p-1.5 h-fit transition-colors rounded-lg hover:bg-primary-50 shrink-0" title="Edit">
                                  <Edit className="w-3.5 h-3.5" />
                               </button>
                            </div>
@@ -817,21 +834,21 @@ export default function AdminDashboard() {
             {/* =========== RECOGNITION BADGES =========== */}
             {activeTab === 'badges' && (
                <div className="space-y-8">
-                  <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-                     <h2 className="text-lg font-bold text-slate-800 mb-1 flex items-center gap-2">
+                  <div className="bg-surface rounded-2xl border border-edge shadow-sm p-6">
+                     <h2 className="text-lg font-semibold text-fg mb-1 flex items-center gap-2">
                         <Award className="w-5 h-5 text-amber-500" /> Create a Badge
                      </h2>
-                     <p className="text-sm text-slate-500 mb-6">
+                     <p className="text-sm text-muted mb-6">
                         Badges are awarded by admins and can never be bought, sold, or traded — that is what keeps them meaningful.
                      </p>
                      <form onSubmit={handleCreateBadge} className="grid grid-cols-2 gap-4">
                         <div className="col-span-2 sm:col-span-1">
-                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Name</label>
-                           <input required type="text" placeholder="e.g. Employee of the Month" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newBadge.name} onChange={e => setNewBadge({...newBadge, name: e.target.value})} />
+                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Name</label>
+                           <input required type="text" placeholder="e.g. Employee of the Month" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newBadge.name} onChange={e => setNewBadge({...newBadge, name: e.target.value})} />
                         </div>
                         <div className="col-span-2 sm:col-span-1">
-                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Tier</label>
-                           <select className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newBadge.tier} onChange={e => setNewBadge({...newBadge, tier: e.target.value})}>
+                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Tier</label>
+                           <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newBadge.tier} onChange={e => setNewBadge({...newBadge, tier: e.target.value})}>
                               <option value="standard">Standard</option>
                               <option value="silver">Silver</option>
                               <option value="gold">Gold</option>
@@ -839,36 +856,36 @@ export default function AdminDashboard() {
                            </select>
                         </div>
                         <div className="col-span-2">
-                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Description</label>
-                           <input type="text" placeholder="What does earning this badge mean?" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newBadge.description} onChange={e => setNewBadge({...newBadge, description: e.target.value})} />
+                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Description</label>
+                           <input type="text" placeholder="What does earning this badge mean?" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newBadge.description} onChange={e => setNewBadge({...newBadge, description: e.target.value})} />
                         </div>
                         <div className="col-span-2 sm:col-span-1">
-                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Icon (emoji)</label>
-                           <input type="text" maxLength={4} className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={newBadge.icon} onChange={e => setNewBadge({...newBadge, icon: e.target.value})} />
+                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Icon (emoji)</label>
+                           <input type="text" maxLength={4} className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={newBadge.icon} onChange={e => setNewBadge({...newBadge, icon: e.target.value})} />
                         </div>
                         <div className="col-span-2 sm:col-span-1">
-                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Color</label>
+                           <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Color</label>
                            <div className="flex gap-2 items-center">
-                              <input type="color" className="h-9 w-12 rounded border border-slate-200 cursor-pointer" value={newBadge.color} onChange={e => setNewBadge({...newBadge, color: e.target.value})} />
-                              <span className="text-xs font-mono text-slate-500">{newBadge.color}</span>
+                              <input type="color" className="h-9 w-12 rounded border border-edge cursor-pointer" value={newBadge.color} onChange={e => setNewBadge({...newBadge, color: e.target.value})} />
+                              <span className="text-xs font-mono text-muted">{newBadge.color}</span>
                            </div>
                         </div>
                         <div className="col-span-2">
-                           <button type="submit" disabled={isBadgeSubmitting} className="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-50">
+                           <button type="submit" disabled={isBadgeSubmitting} className="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-50">
                               <Plus className="w-4 h-4" /> Add Badge
                            </button>
                         </div>
                      </form>
                   </div>
 
-                  <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                     <div className="p-6 border-b border-slate-100">
-                        <h2 className="text-lg font-bold text-slate-800">Badge Catalog</h2>
-                        <p className="text-sm text-slate-500 mt-1">Award these to employees from the Employee Directory.</p>
+                  <div className="bg-surface rounded-2xl border border-edge shadow-sm overflow-hidden">
+                     <div className="p-6 border-b border-edge-soft">
+                        <h2 className="text-lg font-semibold text-fg">Badge Catalog</h2>
+                        <p className="text-sm text-muted mt-1">Award these to employees from the Employee Directory.</p>
                      </div>
-                     <div className="divide-y divide-slate-100">
+                     <div className="divide-y divide-edge-soft">
                         {badges.length === 0 && (
-                           <p className="p-6 text-sm text-slate-400 italic">No badges yet. Create one above.</p>
+                           <p className="p-6 text-sm text-muted italic">No badges yet. Create one above.</p>
                         )}
                         {badges.map(badge => (
                            <div key={badge.id} className="p-4 flex items-center gap-4">
@@ -880,22 +897,22 @@ export default function AdminDashboard() {
                               </div>
                               <div className="flex-1 min-w-0">
                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <p className="font-bold text-slate-800 text-sm">{badge.name}</p>
+                                    <p className="font-semibold text-fg text-sm">{badge.name}</p>
                                     <span
-                                       className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded border"
+                                       className="text-2xs font-bold uppercase tracking-widest px-1.5 py-0.5 rounded border"
                                        style={{ color: badge.color, backgroundColor: badge.color + '14', borderColor: badge.color + '33' }}
                                     >
                                        {badge.tier}
                                     </span>
                                     {!badge.is_active && (
-                                       <span className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 border border-slate-200">
+                                       <span className="text-2xs font-bold uppercase tracking-widest px-1.5 py-0.5 rounded bg-surface-2 text-muted border border-edge">
                                           Inactive
                                        </span>
                                     )}
                                  </div>
-                                 <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{badge.description || <span className="italic text-slate-300">No description</span>}</p>
+                                 <p className="text-xs text-muted mt-0.5 line-clamp-1">{badge.description || <span className="italic text-faint">No description</span>}</p>
                               </div>
-                              <button onClick={() => setEditingBadge({ ...badge })} className="text-slate-400 hover:text-primary-600 p-1.5 transition-colors rounded-lg hover:bg-primary-50 shrink-0" title="Edit badge">
+                              <button onClick={() => setEditingBadge({ ...badge })} className="text-muted hover:text-primary-600 p-1.5 transition-colors rounded-lg hover:bg-primary-50 shrink-0" title="Edit badge">
                                  <Edit className="w-4 h-4" />
                               </button>
                            </div>
@@ -907,13 +924,13 @@ export default function AdminDashboard() {
 
             {/* =========== NAVIGATION FEATURES =========== */}
             {activeTab === 'nav' && (
-               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                  <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row justify-between sm:items-center gap-4">
+               <div className="bg-surface rounded-2xl border border-edge shadow-sm overflow-hidden">
+                  <div className="p-6 border-b border-edge-soft flex flex-col sm:flex-row justify-between sm:items-center gap-4">
                      <div>
-                        <h2 className="text-lg font-bold text-slate-800 flex items-center gap-3">
+                        <h2 className="text-lg font-semibold text-fg flex items-center gap-3">
                           <LayoutList className="w-5 h-5 text-primary-600" /> Platform Navigation
                         </h2>
-                        <p className="text-sm text-slate-500 mt-1">Toggle which items appear on the user&apos;s left sidebar. Changes apply immediately.</p>
+                        <p className="text-sm text-muted mt-1">Toggle which items appear on the user&apos;s left sidebar. Changes apply immediately.</p>
                      </div>
                   </div>
 
@@ -925,17 +942,17 @@ export default function AdminDashboard() {
 
                            return (
                               <div key={category}>
-                                 <h3 className="text-xs font-black text-slate-400 tracking-widest uppercase mb-4 border-b border-slate-100 pb-2">{category.toUpperCase()} GROUP</h3>
+                                 <h3 className="text-xs font-bold text-muted tracking-widest uppercase mb-4 border-b border-edge-soft pb-2">{category.toUpperCase()} GROUP</h3>
                                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                     {catFeatures.map(item => (
-                                       <div key={item.key} className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-200">
+                                       <div key={item.key} className="flex items-center justify-between p-4 bg-canvas rounded-xl border border-edge">
                                           <div>
-                                             <p className="font-bold text-slate-800 text-sm">{item.label}</p>
-                                             <p className="text-xs text-slate-500 font-mono mt-0.5">{item.key}</p>
+                                             <p className="font-semibold text-fg text-sm">{item.label}</p>
+                                             <p className="text-xs text-muted font-mono mt-0.5">{item.key}</p>
                                           </div>
                                           <button
                                             onClick={() => handleToggleNavFeature(item.key, item.is_active)}
-                                            className={`p-1 transition-colors ${item.is_active ? 'text-primary-600' : 'text-slate-300'}`}
+                                            className={`p-1 transition-colors ${item.is_active ? 'text-primary-600' : 'text-faint'}`}
                                             aria-label={item.is_active ? 'Disable' : 'Enable'}
                                           >
                                             {item.is_active ? <ToggleRight className="w-8 h-8" /> : <ToggleLeft className="w-8 h-8" />}
@@ -955,43 +972,43 @@ export default function AdminDashboard() {
 
       {/* Edit User Modal */}
       {editingUser && (
-         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
-               <div className="p-5 border-b border-slate-100 flex justify-between items-center">
-                  <h3 className="font-bold text-slate-800">Edit User Profile</h3>
-                  <button onClick={() => setEditingUser(null)} className="text-slate-400 hover:text-slate-600"><XCircle className="w-5 h-5" /></button>
+         <div className="fixed inset-0 bg-overlay backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
+            <div className="bg-surface rounded-2xl shadow-2xl border border-edge w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+               <div className="p-5 border-b border-edge-soft flex justify-between items-center">
+                  <h3 className="font-semibold text-fg">Edit User Profile</h3>
+                  <button onClick={() => setEditingUser(null)} className="text-muted hover:text-fg"><XCircle className="w-5 h-5" /></button>
                </div>
                <form onSubmit={handleUpdateUser} className="p-5 space-y-4">
                   <div>
-                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Full Name</label>
-                     <input type="text" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingUser.full_name} onChange={e => setEditingUser({...editingUser, full_name: e.target.value})} />
+                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Full Name</label>
+                     <input type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingUser.full_name} onChange={e => setEditingUser({...editingUser, full_name: e.target.value})} />
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                      <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Company Role</label>
-                        <select className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingUser.role} onChange={e => setEditingUser({...editingUser, role: e.target.value})}>
+                        <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Company Role</label>
+                        <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingUser.role} onChange={e => setEditingUser({...editingUser, role: e.target.value})}>
                            <option value="employee">Employee</option>
                            <option value="admin">Admin</option>
                         </select>
                      </div>
                      <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Coin Balance</label>
-                        <input type="number" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingUser.balance} onChange={e => setEditingUser({...editingUser, balance: parseInt(e.target.value)})} />
+                        <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Coin Balance</label>
+                        <input type="number" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingUser.balance} onChange={e => setEditingUser({...editingUser, balance: parseInt(e.target.value)})} />
                      </div>
                   </div>
-                  <div className="p-3 bg-red-50 border border-red-100 rounded-lg flex items-center justify-between mt-4">
+                  <div className="p-3 bg-red-50 dark:bg-red-500/15 border border-red-100 dark:border-red-500/30 rounded-lg flex items-center justify-between mt-4">
                      <div>
-                        <p className="text-sm font-bold text-red-900">Account Access</p>
-                        <p className="text-[10px] text-red-700 font-medium leading-tight">If deactivated, the user cannot log in, but ledger data remains.</p>
+                        <p className="text-sm font-semibold text-red-900">Account Access</p>
+                        <p className="text-2xs text-red-700 dark:text-red-400 font-medium leading-tight">If deactivated, the user cannot log in, but ledger data remains.</p>
                      </div>
                      <label className="relative inline-flex items-center cursor-pointer">
                         <input type="checkbox" className="sr-only peer" checked={editingUser.is_active} onChange={e => setEditingUser({...editingUser, is_active: e.target.checked})} />
-                        <div className="w-9 h-5 bg-red-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+                        <div className="w-9 h-5 bg-red-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-surface after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-surface after:border-edge-strong after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
                      </label>
                   </div>
-                  <div className="flex gap-3 pt-4 border-t border-slate-100">
-                     <button type="button" onClick={() => setEditingUser(null)} className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-lg text-sm font-bold transition-colors">Cancel</button>
-                     <button type="submit" disabled={isSubmitting} className="flex-1 bg-primary-600 hover:bg-primary-700 text-white py-2.5 rounded-lg text-sm font-bold transition-colors">Save Changes</button>
+                  <div className="flex gap-3 pt-4 border-t border-edge-soft">
+                     <button type="button" onClick={() => setEditingUser(null)} className="flex-1 bg-surface-2 hover:bg-surface-3 text-fg-2 py-2.5 rounded-lg text-sm font-semibold transition-colors">Cancel</button>
+                     <button type="submit" disabled={isSubmitting} className="flex-1 bg-primary-600 hover:bg-primary-700 text-white py-2.5 rounded-lg text-sm font-semibold transition-colors">Save Changes</button>
                   </div>
                </form>
             </div>
@@ -1000,24 +1017,24 @@ export default function AdminDashboard() {
 
       {/* Edit Department Modal */}
       {editingDept && (
-         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
-               <div className="p-5 border-b border-slate-100 flex justify-between items-center">
-                  <h3 className="font-bold text-slate-800">Edit Department</h3>
-                  <button onClick={() => setEditingDept(null)} className="text-slate-400 hover:text-slate-600"><XCircle className="w-5 h-5" /></button>
+         <div className="fixed inset-0 bg-overlay backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
+            <div className="bg-surface rounded-2xl shadow-2xl border border-edge w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+               <div className="p-5 border-b border-edge-soft flex justify-between items-center">
+                  <h3 className="font-semibold text-fg">Edit Department</h3>
+                  <button onClick={() => setEditingDept(null)} className="text-muted hover:text-fg"><XCircle className="w-5 h-5" /></button>
                </div>
                <form onSubmit={handleUpdateDept} className="p-5 space-y-4">
                   <div>
-                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Name</label>
-                     <input required type="text" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingDept.name} onChange={e => setEditingDept({...editingDept, name: e.target.value})} />
+                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Name</label>
+                     <input required type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingDept.name} onChange={e => setEditingDept({...editingDept, name: e.target.value})} />
                   </div>
                   <div>
-                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Description</label>
-                     <input type="text" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingDept.description} onChange={e => setEditingDept({...editingDept, description: e.target.value})} />
+                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Description</label>
+                     <input type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingDept.description} onChange={e => setEditingDept({...editingDept, description: e.target.value})} />
                   </div>
                   <div>
-                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Department Head</label>
-                     <select className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingDept.head_id || ''} onChange={e => setEditingDept({...editingDept, head_id: e.target.value})}>
+                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Department Head</label>
+                     <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingDept.head_id || ''} onChange={e => setEditingDept({...editingDept, head_id: e.target.value})}>
                         <option value="">— No Head —</option>
                         {users.filter(u => u.is_active).map(u => (
                            <option key={u.id} value={u.id}>{u.full_name} ({u.job_title || u.role})</option>
@@ -1025,15 +1042,15 @@ export default function AdminDashboard() {
                      </select>
                   </div>
                   <div>
-                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Theme Color</label>
+                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Theme Color</label>
                      <div className="flex gap-2 items-center">
-                        <input type="color" className="h-9 w-12 rounded border border-slate-200 cursor-pointer" value={editingDept.color || '#3b82f6'} onChange={e => setEditingDept({...editingDept, color: e.target.value})} />
-                        <span className="text-xs font-mono text-slate-500">{editingDept.color}</span>
+                        <input type="color" className="h-9 w-12 rounded border border-edge cursor-pointer" value={editingDept.color || '#3b82f6'} onChange={e => setEditingDept({...editingDept, color: e.target.value})} />
+                        <span className="text-xs font-mono text-muted">{editingDept.color}</span>
                      </div>
                   </div>
-                  <div className="flex gap-3 pt-4 border-t border-slate-100">
-                        <button type="button" onClick={() => setEditingDept(null)} className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-lg text-sm font-bold">Cancel</button>
-                     <button type="submit" disabled={isDeptSubmitting} className="flex-1 bg-primary-600 hover:bg-primary-700 text-white py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2">
+                  <div className="flex gap-3 pt-4 border-t border-edge-soft">
+                        <button type="button" onClick={() => setEditingDept(null)} className="flex-1 bg-surface-2 hover:bg-surface-3 text-fg-2 py-2.5 rounded-lg text-sm font-semibold">Cancel</button>
+                     <button type="submit" disabled={isDeptSubmitting} className="flex-1 bg-primary-600 hover:bg-primary-700 text-white py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2">
                         <Save className="w-4 h-4" /> Save Changes
                      </button>
                   </div>
@@ -1044,29 +1061,29 @@ export default function AdminDashboard() {
 
       {/* Edit Perk Modal */}
       {editingPerk && (
-         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
-               <div className="p-5 border-b border-slate-100 flex justify-between items-center">
-                  <h3 className="font-bold text-slate-800">Edit Perk</h3>
-                  <button onClick={() => setEditingPerk(null)} className="text-slate-400 hover:text-slate-600"><XCircle className="w-5 h-5" /></button>
+         <div className="fixed inset-0 bg-overlay backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
+            <div className="bg-surface rounded-2xl shadow-2xl border border-edge w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+               <div className="p-5 border-b border-edge-soft flex justify-between items-center">
+                  <h3 className="font-semibold text-fg">Edit Perk</h3>
+                  <button onClick={() => setEditingPerk(null)} className="text-muted hover:text-fg"><XCircle className="w-5 h-5" /></button>
                </div>
                <form onSubmit={handleUpdatePerk} className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
                   <div>
-                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Title</label>
-                     <input required type="text" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingPerk.title} onChange={e => setEditingPerk({...editingPerk, title: e.target.value})} />
+                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Title</label>
+                     <input required type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingPerk.title} onChange={e => setEditingPerk({...editingPerk, title: e.target.value})} />
                   </div>
                   <div>
-                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Description</label>
-                     <input type="text" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingPerk.description || ''} onChange={e => setEditingPerk({...editingPerk, description: e.target.value})} />
+                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Description</label>
+                     <input type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingPerk.description || ''} onChange={e => setEditingPerk({...editingPerk, description: e.target.value})} />
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                      <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Price (Coins)</label>
-                        <input required type="number" min="0" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingPerk.price} onChange={e => setEditingPerk({...editingPerk, price: parseInt(e.target.value)})} />
+                        <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Price (Coins)</label>
+                        <input required type="number" min="0" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingPerk.price} onChange={e => setEditingPerk({...editingPerk, price: parseInt(e.target.value)})} />
                      </div>
                      <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Type</label>
-                        <select className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingPerk.content_type} onChange={e => setEditingPerk({...editingPerk, content_type: e.target.value})}>
+                        <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Type</label>
+                        <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingPerk.content_type} onChange={e => setEditingPerk({...editingPerk, content_type: e.target.value})}>
                            <option value="movie">Movie</option>
                            <option value="game">Game</option>
                            <option value="sticker">Sticker</option>
@@ -1074,16 +1091,16 @@ export default function AdminDashboard() {
                      </div>
                   </div>
                   <div>
-                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">{editingPerk.content_type === 'sticker' ? 'Sticker Art' : 'Thumbnail URL'}</label>
+                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">{editingPerk.content_type === 'sticker' ? 'Sticker Art' : 'Thumbnail URL'}</label>
                      {editingPerk.content_type === 'sticker' ? (
                         <>
                            <div className="flex items-center gap-3">
-                              <div className="w-12 h-12 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                              <div className="w-12 h-12 rounded-lg border border-edge bg-canvas flex items-center justify-center overflow-hidden shrink-0">
                                  {editingPerk.thumbnail_url
                                     ? <img src={editingPerk.thumbnail_url} alt="" className="w-full h-full object-contain" />
                                     : <span className="text-lg">✨</span>}
                               </div>
-                              <label className={`flex-1 text-center text-xs font-bold px-3 py-2.5 rounded-lg border border-dashed transition-colors ${isUploadingArt ? 'text-slate-400 border-slate-200 cursor-wait' : 'text-primary-600 border-primary-300 hover:bg-primary-50 cursor-pointer'}`}>
+                              <label className={`flex-1 text-center text-xs font-semibold px-3 py-2.5 rounded-lg border border-dashed transition-colors ${isUploadingArt ? 'text-muted border-edge cursor-wait' : 'text-primary-600 border-primary-300 hover:bg-primary-50 cursor-pointer'}`}>
                                  {isUploadingArt ? 'Uploading…' : editingPerk.thumbnail_url ? 'Replace art' : 'Upload art (GIF, PNG, WebP)'}
                                  <input
                                     type="file"
@@ -1102,36 +1119,36 @@ export default function AdminDashboard() {
                                  />
                               </label>
                            </div>
-                           <p className="text-[10px] text-slate-400 mt-1.5 leading-relaxed">Animated GIFs work. Max 512KB.</p>
+                           <p className="text-2xs text-muted mt-1.5 leading-relaxed">Animated GIFs work. Max 512KB.</p>
                            <div className="mt-3">
-                              <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Shortcode</label>
+                              <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Shortcode</label>
                               <div className="flex items-center gap-2">
-                                 <span className="text-slate-400 font-mono text-sm">:</span>
+                                 <span className="text-muted font-mono text-sm">:</span>
                                  <input
                                     type="text"
                                     placeholder={slugifyShortcode(editingPerk.title) || 'party_parrot'}
-                                    className="flex-1 bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm font-mono"
+                                    className="flex-1 bg-canvas border border-edge rounded-lg p-2.5 text-sm font-mono"
                                     value={editingPerk.shortcode || ''}
                                     onChange={e => setEditingPerk({ ...editingPerk, shortcode: e.target.value })}
                                  />
-                                 <span className="text-slate-400 font-mono text-sm">:</span>
+                                 <span className="text-muted font-mono text-sm">:</span>
                               </div>
-                              <p className="text-[10px] text-slate-400 mt-1.5">Renders as <span className="font-mono text-slate-500">:{slugifyShortcode(editingPerk.shortcode || editingPerk.title) || 'party_parrot'}:</span> in posts and comments.</p>
+                              <p className="text-2xs text-muted mt-1.5">Renders as <span className="font-mono text-muted">:{slugifyShortcode(editingPerk.shortcode || editingPerk.title) || 'party_parrot'}:</span> in posts and comments.</p>
                            </div>
                         </>
                      ) : (
-                        <input type="url" placeholder="https://..." className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingPerk.thumbnail_url || ''} onChange={e => setEditingPerk({...editingPerk, thumbnail_url: e.target.value})} />
+                        <input type="url" placeholder="https://..." className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingPerk.thumbnail_url || ''} onChange={e => setEditingPerk({...editingPerk, thumbnail_url: e.target.value})} />
                      )}
                   </div>
                   {editingPerk.content_type !== 'sticker' && (
                   <div>
-                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Content URL <span className="text-slate-400 font-normal normal-case tracking-normal">(Watch / Play destination)</span></label>
-                     <input type="url" placeholder="https://..." className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingPerk.content_url || ''} onChange={e => setEditingPerk({...editingPerk, content_url: e.target.value})} />
+                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Content URL <span className="text-muted font-normal normal-case tracking-normal">(Watch / Play destination)</span></label>
+                     <input type="url" placeholder="https://..." className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingPerk.content_url || ''} onChange={e => setEditingPerk({...editingPerk, content_url: e.target.value})} />
                   </div>
                   )}
-                  <div className="flex gap-3 pt-4 border-t border-slate-100">
-                     <button type="button" onClick={() => setEditingPerk(null)} className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-lg text-sm font-bold">Cancel</button>
-                     <button type="submit" disabled={isPerkSubmitting} className="flex-1 bg-primary-600 hover:bg-primary-700 text-white py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2">
+                  <div className="flex gap-3 pt-4 border-t border-edge-soft">
+                     <button type="button" onClick={() => setEditingPerk(null)} className="flex-1 bg-surface-2 hover:bg-surface-3 text-fg-2 py-2.5 rounded-lg text-sm font-semibold">Cancel</button>
+                     <button type="submit" disabled={isPerkSubmitting} className="flex-1 bg-primary-600 hover:bg-primary-700 text-white py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2">
                         <Save className="w-4 h-4" /> Save Changes
                      </button>
                   </div>
@@ -1142,25 +1159,25 @@ export default function AdminDashboard() {
 
       {/* Transfer Department Modal */}
       {transferUser && (
-         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden">
-               <div className="p-5 border-b border-slate-100 flex justify-between items-center">
-                  <h3 className="font-bold text-slate-800 flex items-center gap-2"><ArrowRightLeft className="w-4 h-4 text-indigo-600" /> Transfer Department</h3>
-                  <button onClick={() => setTransferUser(null)} className="text-slate-400 hover:text-slate-600"><XCircle className="w-5 h-5" /></button>
+         <div className="fixed inset-0 bg-overlay backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
+            <div className="bg-surface rounded-2xl shadow-2xl border border-edge w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+               <div className="p-5 border-b border-edge-soft flex justify-between items-center">
+                  <h3 className="font-semibold text-fg flex items-center gap-2"><ArrowRightLeft className="w-4 h-4 text-primary-600" /> Transfer Department</h3>
+                  <button onClick={() => setTransferUser(null)} className="text-muted hover:text-fg"><XCircle className="w-5 h-5" /></button>
                </div>
                <div className="p-5 space-y-4">
-                  <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                     <div className="w-10 h-10 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-bold shrink-0">
+                  <div className="flex items-center gap-3 p-3 bg-canvas rounded-xl border border-edge">
+                     <div className="w-10 h-10 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-semibold shrink-0">
                         {transferUser.full_name?.charAt(0)}
                      </div>
                      <div>
-                        <p className="text-sm font-bold text-slate-800">{transferUser.full_name}</p>
-                        <p className="text-xs text-slate-500">Currently in: <strong>{transferUser.department || 'No Department'}</strong></p>
+                        <p className="text-sm font-semibold text-fg">{transferUser.full_name}</p>
+                        <p className="text-xs text-muted">Currently in: <strong>{transferUser.department || 'No Department'}</strong></p>
                      </div>
                   </div>
                   <div>
-                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Move to Department</label>
-                     <select className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={transferDeptId} onChange={e => setTransferDeptId(e.target.value)}>
+                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Move to Department</label>
+                     <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={transferDeptId} onChange={e => setTransferDeptId(e.target.value)}>
                         <option value="">— Select Department —</option>
                         {departments.map(d => (
                            <option key={d.id} value={d.id}>{d.name}</option>
@@ -1168,8 +1185,8 @@ export default function AdminDashboard() {
                      </select>
                   </div>
                   <div className="flex gap-3 pt-2">
-                     <button onClick={() => setTransferUser(null)} className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-lg text-sm font-bold">Cancel</button>
-                     <button onClick={handleTransferUser} disabled={isDeptSubmitting || !transferDeptId} className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50">
+                     <button onClick={() => setTransferUser(null)} className="flex-1 bg-surface-2 hover:bg-surface-3 text-fg-2 py-2.5 rounded-lg text-sm font-semibold">Cancel</button>
+                     <button onClick={handleTransferUser} disabled={isDeptSubmitting || !transferDeptId} className="flex-1 bg-primary-600 hover:bg-primary-700 text-white py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50">
                         <ArrowRightLeft className="w-4 h-4" /> Transfer
                      </button>
                   </div>
@@ -1180,29 +1197,29 @@ export default function AdminDashboard() {
 
       {/* Edit Badge Modal */}
       {editingBadge && (
-         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
-               <div className="p-5 border-b border-slate-100 flex justify-between items-center">
-                  <h3 className="font-bold text-slate-800 flex items-center gap-2"><Award className="w-4 h-4 text-amber-500" /> Edit Badge</h3>
-                  <button onClick={() => setEditingBadge(null)} className="text-slate-400 hover:text-slate-600"><XCircle className="w-5 h-5" /></button>
+         <div className="fixed inset-0 bg-overlay backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
+            <div className="bg-surface rounded-2xl shadow-2xl border border-edge w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+               <div className="p-5 border-b border-edge-soft flex justify-between items-center">
+                  <h3 className="font-semibold text-fg flex items-center gap-2"><Award className="w-4 h-4 text-amber-500" /> Edit Badge</h3>
+                  <button onClick={() => setEditingBadge(null)} className="text-muted hover:text-fg"><XCircle className="w-5 h-5" /></button>
                </div>
                <form onSubmit={handleUpdateBadge} className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
                   <div>
-                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Name</label>
-                     <input required type="text" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingBadge.name} onChange={e => setEditingBadge({...editingBadge, name: e.target.value})} />
+                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Name</label>
+                     <input required type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingBadge.name} onChange={e => setEditingBadge({...editingBadge, name: e.target.value})} />
                   </div>
                   <div>
-                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Description</label>
-                     <input type="text" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingBadge.description || ''} onChange={e => setEditingBadge({...editingBadge, description: e.target.value})} />
+                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Description</label>
+                     <input type="text" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingBadge.description || ''} onChange={e => setEditingBadge({...editingBadge, description: e.target.value})} />
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                      <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Icon</label>
-                        <input type="text" maxLength={4} className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingBadge.icon} onChange={e => setEditingBadge({...editingBadge, icon: e.target.value})} />
+                        <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Icon</label>
+                        <input type="text" maxLength={4} className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingBadge.icon} onChange={e => setEditingBadge({...editingBadge, icon: e.target.value})} />
                      </div>
                      <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Tier</label>
-                        <select className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={editingBadge.tier} onChange={e => setEditingBadge({...editingBadge, tier: e.target.value})}>
+                        <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Tier</label>
+                        <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={editingBadge.tier} onChange={e => setEditingBadge({...editingBadge, tier: e.target.value})}>
                            <option value="standard">Standard</option>
                            <option value="silver">Silver</option>
                            <option value="gold">Gold</option>
@@ -1211,19 +1228,19 @@ export default function AdminDashboard() {
                      </div>
                   </div>
                   <div>
-                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Color</label>
+                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Color</label>
                      <div className="flex gap-2 items-center">
-                        <input type="color" className="h-9 w-12 rounded border border-slate-200 cursor-pointer" value={editingBadge.color} onChange={e => setEditingBadge({...editingBadge, color: e.target.value})} />
-                        <span className="text-xs font-mono text-slate-500">{editingBadge.color}</span>
+                        <input type="color" className="h-9 w-12 rounded border border-edge cursor-pointer" value={editingBadge.color} onChange={e => setEditingBadge({...editingBadge, color: e.target.value})} />
+                        <span className="text-xs font-mono text-muted">{editingBadge.color}</span>
                      </div>
                   </div>
                   <label className="flex items-center gap-2 cursor-pointer">
-                     <input type="checkbox" checked={editingBadge.is_active} onChange={e => setEditingBadge({...editingBadge, is_active: e.target.checked})} className="rounded border-slate-300" />
-                     <span className="text-sm text-slate-700 font-medium">Active (inactive badges cannot be awarded)</span>
+                     <input type="checkbox" checked={editingBadge.is_active} onChange={e => setEditingBadge({...editingBadge, is_active: e.target.checked})} className="rounded border-edge-strong" />
+                     <span className="text-sm text-fg-2 font-medium">Active (inactive badges cannot be awarded)</span>
                   </label>
-                  <div className="flex gap-3 pt-4 border-t border-slate-100">
-                     <button type="button" onClick={() => setEditingBadge(null)} className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-lg text-sm font-bold">Cancel</button>
-                     <button type="submit" disabled={isBadgeSubmitting} className="flex-1 bg-primary-600 hover:bg-primary-700 text-white py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2">
+                  <div className="flex gap-3 pt-4 border-t border-edge-soft">
+                     <button type="button" onClick={() => setEditingBadge(null)} className="flex-1 bg-surface-2 hover:bg-surface-3 text-fg-2 py-2.5 rounded-lg text-sm font-semibold">Cancel</button>
+                     <button type="submit" disabled={isBadgeSubmitting} className="flex-1 bg-primary-600 hover:bg-primary-700 text-white py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2">
                         <Save className="w-4 h-4" /> Save Changes
                      </button>
                   </div>
@@ -1234,35 +1251,35 @@ export default function AdminDashboard() {
 
       {/* Award / Revoke Badge Modal */}
       {badgeUser && (
-         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden">
-               <div className="p-5 border-b border-slate-100 flex justify-between items-center">
-                  <h3 className="font-bold text-slate-800 flex items-center gap-2"><Award className="w-4 h-4 text-amber-500" /> Recognition</h3>
-                  <button onClick={() => setBadgeUser(null)} className="text-slate-400 hover:text-slate-600"><XCircle className="w-5 h-5" /></button>
+         <div className="fixed inset-0 bg-overlay backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
+            <div className="bg-surface rounded-2xl shadow-2xl border border-edge w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+               <div className="p-5 border-b border-edge-soft flex justify-between items-center">
+                  <h3 className="font-semibold text-fg flex items-center gap-2"><Award className="w-4 h-4 text-amber-500" /> Recognition</h3>
+                  <button onClick={() => setBadgeUser(null)} className="text-muted hover:text-fg"><XCircle className="w-5 h-5" /></button>
                </div>
                <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
-                  <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                     <div className="w-10 h-10 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-bold shrink-0">
+                  <div className="flex items-center gap-3 p-3 bg-canvas rounded-xl border border-edge">
+                     <div className="w-10 h-10 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-semibold shrink-0">
                         {badgeUser.full_name?.charAt(0)}
                      </div>
                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-slate-800 truncate">{badgeUser.full_name}</p>
-                        <p className="text-xs text-slate-500">{badgeUserGrants.length} badge{badgeUserGrants.length === 1 ? '' : 's'} held</p>
+                        <p className="text-sm font-semibold text-fg truncate">{badgeUser.full_name}</p>
+                        <p className="text-xs text-muted">{badgeUserGrants.length} badge{badgeUserGrants.length === 1 ? '' : 's'} held</p>
                      </div>
                   </div>
 
                   {badgeUserGrants.length > 0 && (
                      <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Currently Held</label>
+                        <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-2">Currently Held</label>
                         <div className="space-y-2">
                            {badgeUserGrants.map(g => (
                               <div key={g.id} className="flex items-center gap-2 p-2 rounded-lg border" style={{ backgroundColor: (g.badge?.color || '#64748b') + '0F', borderColor: (g.badge?.color || '#64748b') + '33' }}>
                                  <span className="text-base shrink-0">{g.badge?.icon}</span>
                                  <div className="min-w-0 flex-1">
-                                    <p className="text-xs font-bold text-slate-800 truncate">{g.badge?.name}</p>
-                                    {g.reason && <p className="text-[10px] text-slate-500 truncate">{g.reason}</p>}
+                                    <p className="text-xs font-semibold text-fg truncate">{g.badge?.name}</p>
+                                    {g.reason && <p className="text-2xs text-muted truncate">{g.reason}</p>}
                                  </div>
-                                 <button onClick={() => handleRevokeBadge(g.id)} className="text-slate-400 hover:text-red-600 p-1 shrink-0 transition-colors" title="Revoke badge">
+                                 <button onClick={() => handleRevokeBadge(g.id)} className="text-muted hover:text-red-600 dark:hover:text-red-400 p-1 shrink-0 transition-colors" title="Revoke badge">
                                     <XCircle className="w-4 h-4" />
                                  </button>
                               </div>
@@ -1271,9 +1288,9 @@ export default function AdminDashboard() {
                      </div>
                   )}
 
-                  <div className="pt-2 border-t border-slate-100">
-                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Award a Badge</label>
-                     <select className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={selectedBadgeId} onChange={e => setSelectedBadgeId(e.target.value)}>
+                  <div className="pt-2 border-t border-edge-soft">
+                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Award a Badge</label>
+                     <select className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={selectedBadgeId} onChange={e => setSelectedBadgeId(e.target.value)}>
                         <option value="">— Select Badge —</option>
                         {badges
                            .filter(b => b.is_active && !badgeUserGrants.some(g => g.badge_id === b.id))
@@ -1284,13 +1301,13 @@ export default function AdminDashboard() {
                   </div>
 
                   <div>
-                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Reason <span className="text-slate-400 font-normal normal-case tracking-normal">(optional, shown on their profile)</span></label>
-                     <input type="text" placeholder="What did they do?" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm" value={grantReason} onChange={e => setGrantReason(e.target.value)} />
+                     <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1">Reason <span className="text-muted font-normal normal-case tracking-normal">(optional, shown on their profile)</span></label>
+                     <input type="text" placeholder="What did they do?" className="w-full bg-canvas border border-edge rounded-lg p-2.5 text-sm" value={grantReason} onChange={e => setGrantReason(e.target.value)} />
                   </div>
 
                   <div className="flex gap-3 pt-2">
-                     <button onClick={() => setBadgeUser(null)} className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-lg text-sm font-bold">Close</button>
-                     <button onClick={handleGrantBadge} disabled={isGranting || !selectedBadgeId} className="flex-1 bg-amber-500 hover:bg-amber-600 text-white py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50">
+                     <button onClick={() => setBadgeUser(null)} className="flex-1 bg-surface-2 hover:bg-surface-3 text-fg-2 py-2.5 rounded-lg text-sm font-semibold">Close</button>
+                     <button onClick={handleGrantBadge} disabled={isGranting || !selectedBadgeId} className="flex-1 bg-amber-500 hover:bg-amber-600 text-white py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50">
                         <Award className="w-4 h-4" /> Award
                      </button>
                   </div>

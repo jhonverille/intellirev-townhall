@@ -24,15 +24,15 @@ export function PostReactionBar({ postId }: { postId: string }) {
         <span
           key={r.sticker_title}
           title={`${r.sticker_title} · ${r.reaction_count}`}
-          className="w-5 h-5 rounded-full bg-white border border-slate-200 shadow-sm flex items-center justify-center overflow-hidden text-[10px]"
+          className="w-5 h-5 rounded-full bg-surface border border-edge shadow-sm flex items-center justify-center overflow-hidden text-2xs"
         >
           {r.sticker_url ? <img src={r.sticker_url} alt="" className="w-full h-full object-cover" /> : "✨"}
         </span>
       ))}
       {overflow > 0 && (
-        <span className="text-[10px] font-bold text-slate-400">+{overflow}</span>
+        <span className="text-2xs font-semibold text-muted">+{overflow}</span>
       )}
-      <span className="text-[11px] text-slate-400 ml-0.5">{total}</span>
+      <span className="text-2xs text-muted ml-0.5">{total}</span>
     </span>
   );
 }
@@ -81,7 +81,7 @@ export function StickerPicker({ postId, compact = false, onInsert, align = "cent
           onClick={togglePicker}
           title={insertMode ? "Add a sticker" : "React with a sticker"}
           className={`flex items-center gap-1.5 text-sm font-semibold transition-colors ${
-            activeContentId ? "text-primary-600" : "text-slate-700 hover:text-primary-600"
+            activeContentId ? "text-primary-600" : "text-fg-2 hover:text-primary-600"
           }`}
         >
           <Smile className={`w-5 h-5 ${activeContentId ? "fill-primary-100" : ""}`} />
@@ -89,8 +89,8 @@ export function StickerPicker({ postId, compact = false, onInsert, align = "cent
       ) : (
         <button
           onClick={togglePicker}
-          className={`w-full flex items-center justify-center gap-2 py-3 text-sm font-semibold transition-colors hover:bg-slate-50 ${
-            activeContentId ? "text-primary-600" : "text-slate-500 hover:text-primary-600"
+          className={`w-full flex items-center justify-center gap-2 py-3 text-sm font-semibold transition-colors hover:bg-surface-2 ${
+            activeContentId ? "text-primary-600" : "text-muted hover:text-primary-600"
           }`}
         >
           <Smile className="w-4 h-4" /> <span className="hidden sm:inline">React</span>
@@ -102,24 +102,24 @@ export function StickerPicker({ postId, compact = false, onInsert, align = "cent
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
           {/* Always opens upward: both call sites sit in a bottom action bar, so a downward
               popover runs off the viewport with nothing scrollable to recover it. */}
-          <div className={`absolute z-20 w-72 bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden animate-in fade-in zoom-in-95 duration-100 ${
+          <div className={`absolute z-20 w-72 bg-surface rounded-xl border border-edge shadow-lg overflow-hidden animate-in fade-in zoom-in-95 duration-100 ${
             align === "right" ? "right-0 bottom-9"
               : align === "left" ? "left-0 bottom-9"
               : compact ? "left-0 bottom-8" : "left-1/2 -translate-x-1/2 bottom-12"
           }`}>
-            <div className="flex border-b border-slate-100">
+            <div className="flex border-b border-edge-soft">
               <button
                 onClick={() => setTab("mine")}
-                className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-bold transition-colors ${
-                  tab === "mine" ? "text-primary-600 border-b-2 border-primary-600" : "text-slate-400 hover:text-slate-600"
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition-colors ${
+                  tab === "mine" ? "text-primary-600 border-b-2 border-primary-600" : "text-muted hover:text-fg"
                 }`}
               >
                 <StickerIcon className="w-3.5 h-3.5" /> My Stickers
               </button>
               <button
                 onClick={() => setTab("shop")}
-                className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-bold transition-colors ${
-                  tab === "shop" ? "text-primary-600 border-b-2 border-primary-600" : "text-slate-400 hover:text-slate-600"
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition-colors ${
+                  tab === "shop" ? "text-primary-600 border-b-2 border-primary-600" : "text-muted hover:text-fg"
                 }`}
               >
                 <ShoppingBag className="w-3.5 h-3.5" /> Shop
@@ -130,8 +130,8 @@ export function StickerPicker({ postId, compact = false, onInsert, align = "cent
               {tab === "mine" ? (
                 ownedStickers.length === 0 ? (
                   <div className="text-center py-4">
-                    <p className="text-xs text-slate-400 font-medium mb-2">You don&apos;t own any stickers yet.</p>
-                    <button onClick={() => setTab("shop")} className="text-xs font-bold text-primary-600 hover:underline">
+                    <p className="text-xs text-muted font-medium mb-2">You don&apos;t own any stickers yet.</p>
+                    <button onClick={() => setTab("shop")} className="text-xs font-semibold text-primary-600 hover:underline">
                       Grab some in the Shop tab →
                     </button>
                   </div>
@@ -153,7 +153,7 @@ export function StickerPicker({ postId, compact = false, onInsert, align = "cent
                             isActive ? handleRemoveReaction(postId!) : handleReact(postId!, item.content as Perk);
                           }}
                           className={`w-10 h-10 rounded-lg border flex items-center justify-center overflow-hidden transition-all disabled:opacity-50 ${
-                            isActive ? "border-primary-500 ring-2 ring-primary-200" : "border-slate-200 hover:border-slate-300"
+                            isActive ? "border-primary-500 ring-2 ring-primary-200" : "border-edge hover:border-edge-strong"
                           }`}
                         >
                           {item.content?.thumbnail_url ? (
@@ -167,14 +167,14 @@ export function StickerPicker({ postId, compact = false, onInsert, align = "cent
                   </div>
                 )
               ) : shopStickers.length === 0 ? (
-                <p className="text-xs text-slate-400 font-medium text-center py-4">
+                <p className="text-xs text-muted font-medium text-center py-4">
                   {stickerCatalog.length === 0 ? "No stickers in the shop yet." : "You already own every sticker in the shop."}
                 </p>
               ) : (
                 <div className="space-y-1.5">
                   {shopStickers.map((sticker) => (
-                    <div key={sticker.id} className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-50">
-                      <div className="w-8 h-8 rounded-lg border border-slate-200 shrink-0 overflow-hidden flex items-center justify-center bg-white">
+                    <div key={sticker.id} className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-surface-2">
+                      <div className="w-8 h-8 rounded-lg border border-edge shrink-0 overflow-hidden flex items-center justify-center bg-surface">
                         {sticker.thumbnail_url ? (
                           <img src={sticker.thumbnail_url} alt="" className="w-full h-full object-cover" />
                         ) : (
@@ -182,15 +182,15 @@ export function StickerPicker({ postId, compact = false, onInsert, align = "cent
                         )}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold text-slate-700 truncate">{sticker.title}</p>
+                        <p className="text-xs font-semibold text-fg-2 truncate">{sticker.title}</p>
                         {sticker.shortcode && (
-                          <p className="text-[10px] text-slate-400 font-mono truncate">:{sticker.shortcode}:</p>
+                          <p className="text-2xs text-muted font-mono truncate">:{sticker.shortcode}:</p>
                         )}
                       </div>
                       <button
                         onClick={() => handlePurchase(sticker)}
                         disabled={isPurchasing === sticker.id || balance < sticker.price}
-                        className="text-[10px] font-black text-white bg-primary-600 hover:bg-primary-700 disabled:opacity-40 px-2 py-1 rounded-lg uppercase tracking-widest shrink-0 transition-colors"
+                        className="text-2xs font-bold text-white bg-primary-600 hover:bg-primary-700 disabled:opacity-40 px-2 py-1 rounded-lg uppercase tracking-widest shrink-0 transition-colors"
                       >
                         {isPurchasing === sticker.id ? "…" : `${sticker.price}¢`}
                       </button>

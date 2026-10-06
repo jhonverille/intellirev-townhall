@@ -3,7 +3,10 @@
 import React, { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRouter } from "next/navigation";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { Lock, Mail, User, ChevronRight } from "lucide-react";
+
+import { notify } from "@/lib/notify";
 
 export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true);
@@ -41,7 +44,7 @@ export default function AuthPage() {
           },
         });
         if (error) throw error;
-        alert("Verification email sent! Please check your inbox.");
+        notify("Verification email sent! Please check your inbox.");
         setIsLogin(true);
       }
     } catch (err: any) {
@@ -52,34 +55,35 @@ export default function AuthPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans">
+    <div className="relative min-h-screen bg-canvas flex items-center justify-center p-4 font-sans">
+      <ThemeToggle className="absolute right-4 top-4" />
       <div className="w-full max-w-md">
         {/* Logo Section */}
         <div className="text-center mb-8">
-          <div className="w-16 h-16 bg-primary-600 rounded-2xl flex items-center justify-center text-white font-black text-3xl mx-auto shadow-lg mb-4">
+          <div className="w-16 h-16 bg-primary-600 rounded-2xl flex items-center justify-center text-white font-bold text-3xl mx-auto shadow-lg mb-4">
             T
           </div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Townhall</h1>
-          <p className="text-slate-500 text-sm mt-1">
+          <h1 className="text-2xl font-semibold text-fg tracking-tight">Townhall</h1>
+          <p className="text-muted text-sm mt-1">
             {isLogin ? "Welcome back to your workspace" : "Join your company's internal network"}
           </p>
         </div>
 
         {/* Auth Card */}
-        <div className="bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
+        <div className="bg-surface rounded-2xl shadow-xl border border-edge overflow-hidden">
           <div className="p-8">
             <form onSubmit={handleAuth} className="space-y-5">
               {!isLogin && (
                 <>
                   <div>
-                    <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Full Name</label>
+                    <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-2">Full Name</label>
                     <div className="relative group">
-                      <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 group-focus-within:text-primary-500 transition-colors" />
+                      <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted group-focus-within:text-primary-500 transition-colors" />
                       <input
                         type="text"
                         required
                         placeholder="John Doe"
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 pl-11 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all"
+                        className="w-full bg-canvas border border-edge rounded-xl py-3 pl-11 pr-4 text-sm text-fg placeholder:text-faint focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all"
                         value={formData.fullName}
                         onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                       />
@@ -89,14 +93,14 @@ export default function AuthPage() {
               )}
 
               <div>
-                <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Email Address</label>
+                <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-2">Email Address</label>
                 <div className="relative group">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 group-focus-within:text-primary-500 transition-colors" />
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted group-focus-within:text-primary-500 transition-colors" />
                   <input
                     type="email"
                     required
                     placeholder="name@company.com"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 pl-11 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all"
+                    className="w-full bg-canvas border border-edge rounded-xl py-3 pl-11 pr-4 text-sm text-fg placeholder:text-faint focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all"
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   />
@@ -104,14 +108,14 @@ export default function AuthPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Password</label>
+                <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-2">Password</label>
                 <div className="relative group">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 group-focus-within:text-primary-500 transition-colors" />
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted group-focus-within:text-primary-500 transition-colors" />
                   <input
                     type="password"
                     required
                     placeholder="••••••••"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 pl-11 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all"
+                    className="w-full bg-canvas border border-edge rounded-xl py-3 pl-11 pr-4 text-sm text-fg placeholder:text-faint focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all"
                     value={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                   />
@@ -119,7 +123,7 @@ export default function AuthPage() {
               </div>
 
               {error && (
-                <div className="bg-red-50 text-red-600 p-3 rounded-xl text-xs font-medium border border-red-100 italic">
+                <div className="bg-red-50 dark:bg-red-500/15 text-red-600 dark:text-red-400 p-3 rounded-xl text-xs font-medium border border-red-100 dark:border-red-500/30 italic">
                   ⚠ {error}
                 </div>
               )}
@@ -127,7 +131,7 @@ export default function AuthPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-primary-600 hover:bg-primary-700 text-white py-4 rounded-xl text-sm font-bold shadow-lg shadow-primary-200 flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-70"
+                className="w-full bg-primary-600 hover:bg-primary-700 text-white py-4 rounded-xl text-sm font-semibold shadow-lg shadow-primary-200 flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-70"
               >
                 {loading ? "Authenticating..." : (isLogin ? "Sign In" : "Create Account")}
                 <ChevronRight className="w-4 h-4" />
@@ -135,12 +139,12 @@ export default function AuthPage() {
             </form>
           </div>
 
-          <div className="bg-slate-50 p-6 border-t border-slate-100 text-center">
-            <p className="text-sm text-slate-500">
+          <div className="bg-canvas p-6 border-t border-edge-soft text-center">
+            <p className="text-sm text-muted">
               {isLogin ? "New to the platform?" : "Already have an account?"}
               <button
                 onClick={() => setIsLogin(!isLogin)}
-                className="ml-2 text-primary-600 font-bold hover:underline"
+                className="ml-2 text-primary-600 font-semibold hover:underline"
               >
                 {isLogin ? "Sign Up" : "Log In"}
               </button>
@@ -149,7 +153,7 @@ export default function AuthPage() {
         </div>
 
         {/* Footer info */}
-        <p className="text-center text-slate-400 text-xs mt-8">
+        <p className="text-center text-muted text-xs mt-8">
           By continuing, you agree to our Internal Network Guidelines.
         </p>
       </div>

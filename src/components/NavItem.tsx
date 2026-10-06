@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { cn } from "@/lib/cn";
 
 interface NavItemProps {
   icon: React.ReactNode;
@@ -24,60 +25,60 @@ export function NavItem({
   expanded = false,
   onToggleExpand,
 }: NavItemProps) {
-  // A stub item has no click handler and is not an expandable parent.
-  // We render it dimmed so users know it is not yet available.
+  // A stub item has no click handler and is not an expandable parent: it is
+  // rendered dimmed, non-interactive, and marked "Soon".
   const isStub = !onClick && !expandable;
 
   const handleClick = (e: React.MouseEvent) => {
-    if (isStub) {
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
-    if (expandable && !onClick) {
-      onToggleExpand?.(e);
-    } else {
-      onClick?.();
-    }
+    if (isStub) return;
+    if (expandable && !onClick) onToggleExpand?.(e);
+    else onClick?.();
   };
 
   return (
-    <div
-      onClick={handleClick}
-      title={isStub ? "Coming Soon" : undefined}
-      className={`
-        flex items-center justify-between px-3 py-2 rounded-lg transition-all
-        ${isStub
-          ? "opacity-40 cursor-not-allowed text-slate-500 font-medium"
-          : active
-            ? "bg-slate-200/60 text-indigo-600 font-medium cursor-pointer"
-            : "text-slate-600 hover:bg-slate-50 hover:text-slate-800 font-medium cursor-pointer"}
-        ${isChild ? "" : "mb-0.5"}
-      `}
-    >
-      <div className="flex items-center gap-3">
-        <div className={`flex items-center justify-center ${active ? "text-indigo-600" : "text-indigo-400"}`}>
-          {icon}
-        </div>
-        <span className={`text-[13px] ${isChild ? "text-slate-600 font-normal" : "font-medium"}`}>
-          {label}
-          {isStub && (
-            <span className="ml-2 text-[9px] font-black uppercase tracking-widest text-slate-400 align-middle">
-              Soon
-            </span>
+    <div className={cn("flex items-center", !isChild && "mb-0.5")}>
+      <button
+        type="button"
+        onClick={handleClick}
+        disabled={isStub}
+        aria-current={active ? "page" : undefined}
+        title={isStub ? "Coming soon" : undefined}
+        className={cn(
+          "group flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition-colors duration-150",
+          isChild ? "py-1.5" : "py-2",
+          isStub && "cursor-not-allowed text-faint",
+          !isStub && active && "bg-primary-50 text-primary-700",
+          !isStub && !active && "text-fg-2 hover:bg-surface-2 hover:text-fg"
+        )}
+      >
+        <span
+          className={cn(
+            "flex shrink-0 items-center justify-center transition-colors",
+            isStub ? "text-faint" : active ? "text-primary-600" : "text-muted group-hover:text-fg-2"
           )}
+          aria-hidden
+        >
+          {icon}
         </span>
-      </div>
+        <span className="truncate">{label}</span>
+        {isStub && <span className="ml-auto text-2xs font-semibold uppercase tracking-widest text-faint">Soon</span>}
+      </button>
       {expandable && (
-        <div
+        <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
-            if (onToggleExpand) onToggleExpand(e);
+            onToggleExpand?.(e);
           }}
-          className="p-1 hover:bg-slate-200/50 rounded-md text-slate-400"
+          aria-label={expanded ? `Collapse ${label}` : `Expand ${label}`}
+          aria-expanded={expanded}
+          className="ml-1 rounded-md p-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-fg"
         >
-          {expanded ? <ChevronUp className="w-4 h-4 text-indigo-700" /> : <ChevronDown className="w-4 h-4 text-indigo-400" />}
-        </div>
+          <ChevronDown
+            className={cn("h-4 w-4 transition-transform duration-200 ease-out", expanded && "rotate-180")}
+            aria-hidden
+          />
+        </button>
       )}
     </div>
   );

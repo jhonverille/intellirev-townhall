@@ -3,6 +3,10 @@
 import React, { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRouter } from "next/navigation";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { MobileTabBar } from "@/components/MobileTabBar";
+import { Avatar } from "@/components/ui/Avatar";
+import { cn } from "@/lib/cn";
 import {
   Home, Wallet, ShoppingBag, Users, Search, Bell,
   Trophy, History, Send, ThumbsUp, MessageCircle,
@@ -37,6 +41,8 @@ import {
   POST_SELECT, POST_SELECT_BASIC, COMMENT_SELECT, CONNECTION_SELECT,
   MARKETPLACE_SELECT, MARKETPLACE_SELECT_BASIC, INVENTORY_SELECT, PROFILE_FIELDS,
 } from "@/lib/queries";
+
+import { notify } from "@/lib/notify";
 
 const TOP_EARNERS = [
   { name: "Sarah J.", avatar: "👩‍💼", points: 2450 },
@@ -73,6 +79,9 @@ export default function Dashboard() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [balance, setBalance] = useState(0);
   const [loading, setLoading] = useState(true);
+  // True while fetchData runs, so sections can show skeletons instead of empty states.
+  const [isDataLoading, setIsDataLoading] = useState(true);
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
 
   const [posts, setPosts] = useState<Post[]>([]);
   const [perks, setPerks] = useState<Perk[]>([]);
@@ -179,6 +188,8 @@ export default function Dashboard() {
     document.addEventListener("mousedown", handleClickOutside);
 
     const fetchData = async (uid: string) => {
+      setIsDataLoading(true);
+      try {
       const { data: notifData } = await supabase.from("notifications").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(10);
       if (notifData) { setNotifications(notifData as Notification[]); setUnreadCount(notifData.filter((n: any) => !n.is_read).length); }
 
@@ -278,6 +289,9 @@ export default function Dashboard() {
         const connectedIds = networkData.map((n: any) => n.requester_id === uid ? n.recipient_id : n.requester_id);
         const { data: allUsers } = await supabase.from("profiles").select(PROFILE_FIELDS).neq("id", uid).eq("is_active", true);
         if (allUsers) setColleagues(allUsers.filter((u: any) => !connectedIds.includes(u.id)).slice(0, 3));
+      }
+      } finally {
+        setIsDataLoading(false);
       }
     };
 
@@ -435,14 +449,14 @@ export default function Dashboard() {
 
   const handleUpdateProfile = async () => {
     const { error } = await supabase.from("profiles").update({ ...profileForm }).eq("id", user!.id);
-    if (error) { alert("Failed to update profile: " + error.message); }
-    else { alert("Profile updated successfully!"); setIsEditingProfile(false); fetchProfile(user!.id); }
+    if (error) { notify("Failed to update profile: " + error.message); }
+    else { notify("Profile updated successfully!"); setIsEditingProfile(false); fetchProfile(user!.id); }
   };
 
   /** Pick which badge shows next to your name everywhere. Pass null to clear it. */
   const handleSetFeaturedBadge = async (badgeId: string | null) => {
     const { error } = await supabase.rpc("set_featured_badge", { p_badge_id: badgeId });
-    if (error) { alert(`Failed to update featured badge: ${error.message}`); return; }
+    if (error) { notify(`Failed to update featured badge: ${error.message}`); return; }
     await fetchProfile(user!.id);
   };
 
@@ -450,11 +464,11 @@ export default function Dashboard() {
     const fileExt = file.name.split(".").pop();
     const filePath = `${user!.id}/avatar.${fileExt}`;
     const { error: uploadError } = await supabase.storage.from("avatars").upload(filePath, file, { upsert: true });
-    if (uploadError) { alert("Avatar upload failed: " + uploadError.message); return; }
+    if (uploadError) { notify("Avatar upload failed: " + uploadError.message); return; }
     const { data: publicUrlData } = supabase.storage.from("avatars").getPublicUrl(filePath);
     const avatarUrl = publicUrlData.publicUrl;
     const { error: updateError } = await supabase.from("profiles").update({ avatar_url: avatarUrl }).eq("id", user!.id);
-    if (updateError) { alert("Failed to save avatar: " + updateError.message); return; }
+    if (updateError) { notify("Failed to save avatar: " + updateError.message); return; }
     fetchProfile(user!.id);
   };
 
@@ -475,14 +489,14 @@ export default function Dashboard() {
     const { data, error } = await supabase.from("posts").insert({ author_id: user!.id, content: newPostContent, image_url: imageUrl }).select(POST_SELECT_BASIC).single();
     // Previously the error was discarded, so a rejected post just silently failed to appear.
     // The sticker-ownership trigger makes that a reachable, user-correctable case.
-    if (error) { alert(error.message); setIsPosting(false); return; }
+    if (error) { notify(error.message); setIsPosting(false); return; }
     if (data) { setPosts([data as Post, ...posts]); setNewPostContent(""); setNewPostImage(null); }
     setIsPosting(false);
   };
 
   const handlePurchase = async (perk: Perk) => {
-    if (balance < perk.price) { alert("Insufficient HR Coins! Gain more by participating in office activities."); return; }
-    if (purchases.includes(perk.id)) { alert("You already own this perk!"); return; }
+    if (balance < perk.price) { notify("Insufficient HR Coins! Gain more by participating in office activities."); return; }
+    if (purchases.includes(perk.id)) { notify("You already own this perk!"); return; }
     setIsPurchasing(perk.id);
     try {
       const { error } = await supabase.rpc("purchase_perk", { p_perk_id: perk.id });
@@ -493,16 +507,16 @@ export default function Dashboard() {
       setBalance((prev) => prev - perk.price);
       setPurchases((prev) => [...prev, perk.id]);
       setMyInventory((prev) => [...prev, { content_id: perk.id, user_id: user!.id, content: perk }]);
-      alert(`Successfully unlocked ${perk.title}! Enjoy.`);
-    } catch (err: any) { alert(`Purchase failed: ${err.message}`); } finally { setIsPurchasing(null); }
+      notify(`Successfully unlocked ${perk.title}! Enjoy.`);
+    } catch (err: any) { notify(`Purchase failed: ${err.message}`); } finally { setIsPurchasing(null); }
   };
 
   const handleLogout = async () => { await supabase.auth.signOut(); router.push("/login"); };
 
   const handleConnect = async (colleagueId: string) => {
     const { data, error } = await supabase.from("connections").insert({ requester_id: user!.id, recipient_id: colleagueId }).select().single();
-    if (error) { alert(`Failed to send connection request: ${error.message}`); return; }
-    if (data) { setColleagues(colleagues.filter((c) => c.id !== colleagueId)); alert("Connection request sent!"); }
+    if (error) { notify(`Failed to send connection request: ${error.message}`); return; }
+    if (data) { setColleagues(colleagues.filter((c) => c.id !== colleagueId)); notify("Connection request sent!"); }
   };
 
   const handleAccept = async (connId: string) => {
@@ -515,7 +529,7 @@ export default function Dashboard() {
     if (!error) {
       setPendingRequests(pendingRequests.filter((p) => p.id !== connId));
     } else {
-      alert(`Failed to decline request: ${error.message}`);
+      notify(`Failed to decline request: ${error.message}`);
     }
   };
 
@@ -536,10 +550,10 @@ export default function Dashboard() {
       const { data: fullLedgerData } = await supabase.from("ledger").select("*").eq("user_id", user!.id).order("created_at", { ascending: false });
       if (fullLedgerData) setAllTransactions(fullLedgerData as LedgerLog[]);
 
-      alert("Coins sent successfully!");
+      notify("Coins sent successfully!");
       setIsSendCoinsModalOpen(false);
     } catch (err: any) {
-      alert(`Transfer failed: ${err.message}`);
+      notify(`Transfer failed: ${err.message}`);
     }
   };
 
@@ -550,7 +564,7 @@ export default function Dashboard() {
     });
 
     if (error) {
-      alert(`Failed to list item: ${error.message}`);
+      notify(`Failed to list item: ${error.message}`);
       return;
     }
 
@@ -561,7 +575,7 @@ export default function Dashboard() {
       .single();
 
     if (data) setExchangeItems([data, ...exchangeItems]);
-    alert("Item listed successfully!");
+    notify("Item listed successfully!");
     setIsListExchangeItemModalOpen(false);
   };
 
@@ -588,9 +602,9 @@ export default function Dashboard() {
       const { data: fullLedgerData } = await supabase.from("ledger").select("*").eq("user_id", user!.id).order("created_at", { ascending: false });
       if (fullLedgerData) setAllTransactions(fullLedgerData as LedgerLog[]);
 
-      alert(`Purchased "${item.name}"!`);
+      notify(`Purchased "${item.name}"!`);
     } catch (err: any) {
-      alert(`Purchase failed: ${err.message}`);
+      notify(`Purchase failed: ${err.message}`);
     } finally {
       setIsBuyingItem(null);
     }
@@ -607,7 +621,7 @@ export default function Dashboard() {
       // cheap for one post, and avoids getting the count wrong if this replaced a prior reaction.
       await fetchReactionSummaries([postId]);
     } catch (err: any) {
-      alert(`Couldn't react: ${err.message}`);
+      notify(`Couldn't react: ${err.message}`);
     } finally {
       setIsReacting(null);
     }
@@ -630,7 +644,7 @@ export default function Dashboard() {
       });
       await fetchReactionSummaries([postId]);
     } catch (err: any) {
-      alert(`Couldn't remove reaction: ${err.message}`);
+      notify(`Couldn't remove reaction: ${err.message}`);
     } finally {
       setIsReacting(null);
     }
@@ -639,7 +653,7 @@ export default function Dashboard() {
   const handleEditPost = async (postId: string, newContent: string) => {
     const { error } = await supabase.from("posts").update({ content: newContent }).eq("id", postId);
     if (error) {
-      alert(`Failed to update post: ${error.message}`);
+      notify(`Failed to update post: ${error.message}`);
       return;
     }
     setPosts((prev) => prev.map((p) => p.id === postId ? { ...p, content: newContent } : p));
@@ -648,7 +662,7 @@ export default function Dashboard() {
   const handleDeletePost = async (postId: string) => {
     const { error } = await supabase.from("posts").delete().eq("id", postId);
     if (error) {
-      alert(`Failed to delete post: ${error.message}`);
+      notify(`Failed to delete post: ${error.message}`);
       return;
     }
     setPosts((prev) => prev.filter((p) => p.id !== postId));
@@ -742,7 +756,7 @@ export default function Dashboard() {
       setCommentInputs((prev) => ({ ...prev, [inputKey]: "" }));
       setPosts(posts.map((p) => p.id === postId ? { ...p, comments_count: (p.comments_count || 0) + 1 } : p));
     } else if (error) {
-      alert("Failed to post comment: " + error.message);
+      notify("Failed to post comment: " + error.message);
     }
   };
 
@@ -843,9 +857,9 @@ export default function Dashboard() {
   const handleOpenDept = async (dept: Department) => { setSelectedDept(dept); setActiveTab("departments"); fetchDeptMembers(dept.id); };
   const handleJoinRequest = async (deptId: string) => {
     const { data, error } = await supabase.from("department_members").insert({ department_id: deptId, user_id: user!.id, status: "pending" }).select().single();
-    if (error) { alert(`Failed: ${error.message}`); return; }
+    if (error) { notify(`Failed: ${error.message}`); return; }
     setMyPendingDeptRequest(data);
-    alert("Join request sent to the department head!");
+    notify("Join request sent to the department head!");
   };
   const handleLeaveDept = async () => {
     if (!myMembership) return;
@@ -865,8 +879,9 @@ export default function Dashboard() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600" />
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-canvas" role="status" aria-label="Loading Townhall">
+        <div className="flex h-12 w-12 animate-pulse items-center justify-center rounded-xl bg-primary-600 text-xl font-semibold text-white shadow-md">T</div>
+        <p className="text-sm text-muted">Loading your workspace…</p>
       </div>
     );
   }
@@ -900,45 +915,58 @@ export default function Dashboard() {
     appFeatures, expandedMenus, setExpandedMenus,
     notifications, unreadCount, markAllNotificationsAsRead,
     searchQuery, setSearchQuery, isSearchOpen, setIsSearchOpen, searchResults, isSearching,
-    postsPage, hasMorePosts, isLoadingMorePosts, loadMorePosts,
+    isDataLoading, postsPage, hasMorePosts, isLoadingMorePosts, loadMorePosts,
     perksPage, hasMorePerks, isLoadingMorePerks, loadMorePerks,
     handleLogout, fetchProfile,
   };
 
   return (
     <DashboardContext.Provider value={contextValue}>
-      <div className="min-h-screen bg-slate-50 text-slate-900 font-sans">
+      <div className="min-h-screen bg-canvas text-fg font-sans">
         {/* --- Top Navigation --- */}
-        <nav className="sticky top-0 z-50 bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-primary-600 rounded-lg flex items-center justify-center text-white font-bold text-xl">T</div>
-            <h1 className="text-xl font-bold bg-gradient-to-r from-primary-700 to-primary-500 bg-clip-text text-transparent hidden sm:block">Townhall</h1>
-          </div>
+        <header className="sticky top-0 z-50 border-b border-edge bg-surface/80 backdrop-blur-md">
+          <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+          <button type="button" onClick={() => { setActiveTab("feed"); window.scrollTo({ top: 0 }); }} className="flex items-center gap-3 rounded-lg" aria-label="Townhall home">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-600 text-lg font-semibold text-white shadow-sm">T</span>
+            <span className="hidden text-lg font-semibold tracking-tight text-fg sm:block">Townhall</span>
+          </button>
 
-          <div ref={searchRef} className="flex-1 max-w-xl mx-8 relative hidden md:block">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+          <div
+            ref={searchRef}
+            className={cn(
+              "md:static md:mx-6 md:block md:max-w-xl md:flex-1 md:border-0 md:bg-transparent md:p-0 md:shadow-none",
+              isMobileSearchOpen
+                ? "absolute inset-x-0 top-full border-b border-edge bg-surface p-3 shadow-md animate-in fade-in slide-in-from-top-1 duration-200"
+                : "hidden"
+            )}
+          >
+            <div className="relative">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
             <input
-              type="text"
-              placeholder="Search employees, marketplace, posts..."
-              className="w-full bg-slate-100 border-none rounded-full py-2 pl-10 pr-4 text-sm focus:ring-2 focus:ring-primary-500 transition-all text-slate-900"
+              type="search"
+              aria-label="Search employees, marketplace and posts"
+              placeholder="Search employees, marketplace, posts…"
+              autoFocus={isMobileSearchOpen}
+              className="w-full rounded-xl border border-transparent bg-surface-2 py-2 pl-10 pr-4 text-sm text-fg placeholder:text-faint transition-all duration-200 hover:bg-surface-3 focus:border-primary-300 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-primary-500/15"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onFocus={() => searchQuery.trim() && setIsSearchOpen(true)}
             />
+            </div>
             {isSearchOpen && (
-              <div className="absolute top-full mt-2 left-0 w-full bg-white rounded-2xl border border-slate-200 shadow-2xl z-50 max-h-[80vh] overflow-y-auto animate-in fade-in slide-in-from-top-2 duration-200 p-2">
+              <div className="absolute top-full mt-2 left-0 w-full bg-surface rounded-2xl border border-edge shadow-2xl z-50 max-h-[80vh] overflow-y-auto animate-in fade-in slide-in-from-top-2 duration-200 p-2">
                 {isSearching && <div className="p-4 text-center"><div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary-600 mx-auto" /></div>}
                 {!isSearching && (
                   <div className="space-y-4">
                     {searchResults.profiles.length > 0 && (
                       <div>
-                        <p className="px-3 py-1 text-[10px] font-black text-slate-400 uppercase tracking-widest">Colleagues</p>
+                        <p className="px-3 py-1 text-2xs font-bold text-muted uppercase tracking-widest">Colleagues</p>
                         {searchResults.profiles.map((p: any) => (
-                          <div key={p.id} onClick={() => { setSelectedProfile(p); setIsSearchOpen(false); setSearchQuery(""); }} className="flex items-center gap-3 p-2 hover:bg-slate-50 rounded-xl cursor-pointer group transition-colors">
-                            <div className="w-10 h-10 bg-primary-50 rounded-full flex items-center justify-center text-sm font-bold text-primary-700 border border-primary-100 group-hover:bg-primary-600 group-hover:text-white transition-colors">{p.full_name?.charAt(0)}</div>
+                          <div key={p.id} onClick={() => { setSelectedProfile(p); setIsSearchOpen(false); setSearchQuery(""); }} className="flex items-center gap-3 p-2 hover:bg-surface-2 rounded-xl cursor-pointer group transition-colors">
+                            <div className="w-10 h-10 bg-primary-50 rounded-full flex items-center justify-center text-sm font-semibold text-primary-700 border border-primary-100 group-hover:bg-primary-600 group-hover:text-white transition-colors">{p.full_name?.charAt(0)}</div>
                             <div>
-                              <p className="text-sm font-bold text-slate-800">{p.full_name}</p>
-                              <p className="text-[10px] text-slate-500 font-medium uppercase tracking-tight">{p.job_title || p.role}</p>
+                              <p className="text-sm font-semibold text-fg">{p.full_name}</p>
+                              <p className="text-2xs text-muted font-medium uppercase tracking-tight">{p.job_title || p.role}</p>
                             </div>
                           </div>
                         ))}
@@ -946,28 +974,28 @@ export default function Dashboard() {
                     )}
                     {searchResults.posts.length > 0 && (
                       <div>
-                        <p className="px-3 py-1 text-[10px] font-black text-slate-400 uppercase tracking-widest">Feed Discussions</p>
+                        <p className="px-3 py-1 text-2xs font-bold text-muted uppercase tracking-widest">Feed Discussions</p>
                         {searchResults.posts.map((post: any) => (
-                          <div key={post.id} className="p-2 hover:bg-slate-50 rounded-xl cursor-pointer group transition-colors border border-transparent hover:border-slate-100 mb-1">
-                            <div className="flex items-center gap-2 mb-1"><FileText className="w-3 h-3 text-primary-500" /><span className="text-[10px] font-bold text-slate-400 uppercase">{post.author?.full_name}</span></div>
-                            <p className="text-xs text-slate-700 line-clamp-2 pl-5">{post.content}</p>
+                          <div key={post.id} className="p-2 hover:bg-surface-2 rounded-xl cursor-pointer group transition-colors border border-transparent hover:border-edge-soft mb-1">
+                            <div className="flex items-center gap-2 mb-1"><FileText className="w-3 h-3 text-primary-500" /><span className="text-2xs font-semibold text-muted uppercase">{post.author?.full_name}</span></div>
+                            <p className="text-xs text-fg-2 line-clamp-2 pl-5">{post.content}</p>
                           </div>
                         ))}
                       </div>
                     )}
                     {(searchResults.perks.length > 0 || searchResults.marketplace.length > 0) && (
                       <div>
-                        <p className="px-3 py-1 text-[10px] font-black text-slate-400 uppercase tracking-widest">Marketplace & Perks</p>
+                        <p className="px-3 py-1 text-2xs font-bold text-muted uppercase tracking-widest">Marketplace & Perks</p>
                         {[...searchResults.perks, ...searchResults.marketplace].map((item: any, idx: number) => (
-                          <div key={idx} className="flex items-center justify-between p-2 hover:bg-slate-50 rounded-xl cursor-pointer transition-colors">
-                            <div className="flex items-center gap-3"><div className="w-8 h-8 bg-indigo-50 rounded flex items-center justify-center text-indigo-600"><Package className="w-4 h-4" /></div><p className="text-xs font-bold text-slate-800">{item.title || item.name}</p></div>
-                            <span className="text-[10px] font-black text-primary-600">{item.price}¢</span>
+                          <div key={idx} className="flex items-center justify-between p-2 hover:bg-surface-2 rounded-xl cursor-pointer transition-colors">
+                            <div className="flex items-center gap-3"><div className="w-8 h-8 bg-primary-50 rounded flex items-center justify-center text-primary-600"><Package className="w-4 h-4" /></div><p className="text-xs font-semibold text-fg">{item.title || item.name}</p></div>
+                            <span className="text-2xs font-bold text-primary-600">{item.price}¢</span>
                           </div>
                         ))}
                       </div>
                     )}
                     {searchResults.profiles.length === 0 && searchResults.posts.length === 0 && searchResults.perks.length === 0 && searchResults.marketplace.length === 0 && (
-                      <div className="p-8 text-center text-slate-400"><p className="text-xs font-bold uppercase tracking-widest">No results found for &ldquo;{searchQuery}&rdquo;</p></div>
+                      <div className="p-8 text-center text-muted"><p className="text-xs font-semibold uppercase tracking-widest">No results found for &ldquo;{searchQuery}&rdquo;</p></div>
                     )}
                   </div>
                 )}
@@ -975,32 +1003,47 @@ export default function Dashboard() {
             )}
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-1 sm:gap-2">
             {profile?.role === "admin" && (
-              <button onClick={() => router.push("/admin")} className="bg-primary-50 text-primary-700 px-3 py-1.5 rounded-lg text-xs font-bold border border-primary-200 hover:bg-primary-100 transition-colors">Admin Panel</button>
+              <button onClick={() => router.push("/admin")} className="mr-1 hidden rounded-lg border border-primary-200 bg-primary-50 px-3 py-1.5 text-xs font-semibold text-primary-700 transition-colors hover:bg-primary-100 sm:block">Admin Panel</button>
             )}
+            <button
+              type="button"
+              onClick={() => setIsMobileSearchOpen((v) => !v)}
+              aria-label={isMobileSearchOpen ? "Close search" : "Open search"}
+              aria-expanded={isMobileSearchOpen}
+              className={cn("flex h-10 w-10 items-center justify-center rounded-xl transition-colors hover:bg-surface-2 hover:text-fg md:hidden", isMobileSearchOpen ? "bg-surface-2 text-fg" : "text-muted")}
+            >
+              <Search className="h-5 w-5" aria-hidden />
+            </button>
+            <ThemeToggle />
             <div ref={notificationsRef} className="relative">
-              <button onClick={() => setIsNotificationsOpen(!isNotificationsOpen)} className="p-2 text-slate-500 hover:bg-slate-100 rounded-full transition-colors relative">
-                <Bell className="w-5 h-5" />
-                {unreadCount > 0 && <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full border-2 border-white animate-pulse" />}
+              <button
+                onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
+                aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+                aria-expanded={isNotificationsOpen}
+                className="relative flex h-10 w-10 items-center justify-center rounded-xl text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+              >
+                <Bell className="h-5 w-5" aria-hidden />
+                {unreadCount > 0 && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-surface" />}
               </button>
               {isNotificationsOpen && (
-                <div className="absolute top-full right-0 mt-3 w-80 bg-white rounded-2xl border border-slate-200 shadow-2xl z-[60] overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
-                  <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-                    <h3 className="font-bold text-slate-800 text-sm">Notifications</h3>
-                    <button onClick={markAllNotificationsAsRead} className="text-[10px] font-bold text-primary-600 hover:underline uppercase tracking-widest">Mark all as read</button>
+                <div className="absolute top-full right-0 mt-3 w-80 bg-surface rounded-2xl border border-edge shadow-2xl z-[60] overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                  <div className="p-4 border-b border-edge-soft flex justify-between items-center bg-canvas/50">
+                    <h3 className="font-semibold text-fg text-sm">Notifications</h3>
+                    <button onClick={markAllNotificationsAsRead} className="text-2xs font-semibold text-primary-600 hover:underline uppercase tracking-widest">Mark all as read</button>
                   </div>
                   <div className="max-h-96 overflow-y-auto">
                     {notifications.length === 0 && (
-                      <div className="p-8 text-center text-slate-400"><Bell className="w-8 h-8 mx-auto mb-2 opacity-20" /><p className="text-xs font-bold uppercase tracking-widest">No notifications yet</p></div>
+                      <div className="p-8 text-center text-muted"><Bell className="w-8 h-8 mx-auto mb-2 opacity-20" /><p className="text-xs font-semibold uppercase tracking-widest">No notifications yet</p></div>
                     )}
                     {notifications.map((n: Notification) => (
                       <div
                         key={n.id}
                         onClick={() => n.type !== "connection_request" && handleNotificationClick(n)}
-                        className={`p-4 border-b border-slate-50 flex gap-3 transition-colors ${n.type !== "connection_request" ? "hover:bg-slate-50 cursor-pointer" : ""} ${!n.is_read ? "bg-primary-50/30" : ""}`}
+                        className={`p-4 border-b border-edge-soft flex gap-3 transition-colors ${n.type !== "connection_request" ? "hover:bg-surface-2 cursor-pointer" : ""} ${!n.is_read ? "bg-primary-50/30" : ""}`}
                       >
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${n.type === "connection_request" ? "bg-blue-100 text-blue-600" : n.type === "connection_accepted" ? "bg-emerald-100 text-emerald-600" : n.type === "post_like" ? "bg-rose-100 text-rose-600" : n.type === "post_reaction" ? "bg-pink-100 text-pink-600" : n.type === "dept_request" ? "bg-indigo-100 text-indigo-600" : n.type === "dept_accepted" ? "bg-teal-100 text-teal-600" : n.type === "badge_granted" ? "bg-violet-100 text-violet-600" : "bg-amber-100 text-amber-600"}`}>
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${n.type === "connection_request" ? "bg-blue-100 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400" : n.type === "connection_accepted" ? "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : n.type === "post_like" ? "bg-rose-100 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400" : n.type === "post_reaction" ? "bg-pink-100 dark:bg-pink-500/15 text-pink-600 dark:text-pink-400" : n.type === "dept_request" ? "bg-primary-100 text-primary-600" : n.type === "dept_accepted" ? "bg-teal-100 dark:bg-teal-500/15 text-teal-600 dark:text-teal-400" : n.type === "badge_granted" ? "bg-violet-100 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400" : "bg-amber-100 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400"}`}>
                           {n.type === "connection_request" && <UserPlus className="w-4 h-4" />}
                           {n.type === "connection_accepted" && <Check className="w-4 h-4" />}
                           {n.type === "post_like" && <ThumbsUp className="w-4 h-4" />}
@@ -1011,19 +1054,19 @@ export default function Dashboard() {
                           {n.type === "badge_granted" && <Trophy className="w-4 h-4" />}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs text-slate-700 leading-snug">{n.message}</p>
-                          <p className="text-[10px] text-slate-400 mt-1 font-medium">{new Date(n.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
+                          <p className="text-xs text-fg-2 leading-snug">{n.message}</p>
+                          <p className="text-2xs text-muted mt-1 font-medium">{new Date(n.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
                           {n.type === "connection_request" && n.source_id && (
                             <div className="flex gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
                               <button
                                 onClick={() => { handleAccept(n.source_id!); markAllNotificationsAsRead(); }}
-                                className="flex items-center gap-1 px-3 py-1 bg-primary-600 hover:bg-primary-700 text-white text-[10px] font-black uppercase tracking-widest rounded-lg transition-colors"
+                                className="flex items-center gap-1 px-3 py-1 bg-primary-600 hover:bg-primary-700 text-white text-2xs font-bold uppercase tracking-widest rounded-lg transition-colors"
                               >
                                 <Check className="w-3 h-3" /> Accept
                               </button>
                               <button
                                 onClick={() => { handleDecline(n.source_id!); }}
-                                className="flex items-center gap-1 px-3 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 text-[10px] font-black uppercase tracking-widest rounded-lg transition-colors"
+                                className="flex items-center gap-1 px-3 py-1 bg-surface-3 hover:bg-edge text-fg-2 text-2xs font-bold uppercase tracking-widest rounded-lg transition-colors"
                               >
                                 <X className="w-3 h-3" /> Decline
                               </button>
@@ -1037,28 +1080,36 @@ export default function Dashboard() {
                 </div>
               )}
             </div>
-            <button onClick={handleLogout} className="p-2 text-slate-500 hover:bg-red-50 hover:text-red-600 rounded-full transition-colors" title="Logout">
-              <LogOut className="w-5 h-5" />
+            <button
+              onClick={handleLogout}
+              aria-label="Log out"
+              title="Log out"
+              className="flex h-10 w-10 items-center justify-center rounded-xl text-muted transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+            >
+              <LogOut className="h-5 w-5" aria-hidden />
             </button>
-            <div className="w-11 h-11 bg-primary-100 text-primary-700 rounded-full border border-primary-200 overflow-hidden flex items-center justify-center text-sm font-bold shrink-0">
-              {profile?.avatar_url ? (
-                <img src={profile.avatar_url} alt="Profile" className="w-full h-full object-cover" />
-              ) : (
-                profile?.full_name?.split(" ").map((n: string) => n[0]).join("") || "👤"
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab("profile")}
+              aria-label="My profile"
+              className="ml-1 rounded-full transition-transform duration-200 hover:scale-105"
+            >
+              <Avatar src={profile?.avatar_url} name={profile?.full_name} size="md" />
+            </button>
           </div>
-        </nav>
+          </div>
+        </header>
 
-        <div className="max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 p-6">
+        <div className="max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 p-4 pb-24 sm:p-6 sm:pb-24 lg:pb-6">
           {/* --- Left Sidebar (Nav) --- */}
           <aside className="lg:col-span-3 space-y-6 hidden lg:block">
-            <div className="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm select-none overflow-y-auto space-y-1 pb-4">
+            <nav aria-label="Sections" className="bg-surface rounded-2xl border border-edge p-3 shadow-sm select-none space-y-1 lg:sticky lg:top-[4.25rem]">
+              <p className="eyebrow px-3 pb-1 pt-1">Feed</p>
               {appFeatures["news_feed"] !== false && (
                 <>
                   <NavItem icon={<Newspaper className="w-5 h-5" />} label="News Feed" active={activeTab === "feed"} onClick={() => setActiveTab("feed")} expandable expanded={expandedMenus["news_feed"]} onToggleExpand={() => setExpandedMenus((prev) => ({ ...prev, news_feed: !prev.news_feed }))} />
                   {expandedMenus["news_feed"] && (
-                    <div className="ml-5 border-l border-slate-100 pl-1 my-1 flex flex-col gap-0.5">
+                    <div className="ml-5 border-l border-edge-soft pl-1 my-1 flex flex-col gap-0.5 animate-in fade-in slide-in-from-top-1 duration-200">
                       {appFeatures["recent_updates"] !== false && <NavItem isChild icon={<Clock className="w-4 h-4" />} label="Recent Updates" active={activeTab === "feed_recent"} onClick={() => setActiveTab("feed_recent")} />}
                       {appFeatures["popular_posts"] !== false && <NavItem isChild icon={<BarChart2 className="w-4 h-4" />} label="Popular Posts" active={activeTab === "feed_popular"} onClick={() => setActiveTab("feed_popular")} />}
                       {appFeatures["discover_posts"] !== false && <NavItem isChild icon={<Compass className="w-4 h-4" />} label="Discover Posts" active={activeTab === "feed_discover"} onClick={() => setActiveTab("feed_discover")} />}
@@ -1068,33 +1119,42 @@ export default function Dashboard() {
               )}
               {appFeatures["my_articles"] !== false && <NavItem icon={<FileText className="w-5 h-5" />} label="My Articles" active={activeTab === "my_articles"} onClick={() => setActiveTab("my_articles")} />}
               {appFeatures["saved_posts"] !== false && <NavItem icon={<Bookmark className="w-5 h-5" />} label="Saved Posts" active={activeTab === "saved_posts"} onClick={() => setActiveTab("saved_posts")} />}
-              {appFeatures["memories"] !== false && <NavItem icon={<ImageIcon className="w-5 h-5" />} label="Memories" />}
 
-              <div className="mt-4 mb-1">
-                <p className="px-3 py-1 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Advertising</p>
-                {appFeatures["wallet"] !== false && <NavItem icon={<Wallet className="w-5 h-5" />} label="Wallet" active={activeTab === "wallet"} onClick={() => setActiveTab("wallet")} />}
-              </div>
+              <p className="eyebrow px-3 pb-1 pt-4">Workspace</p>
+              {appFeatures["people"] !== false && <NavItem icon={<User className="w-5 h-5" />} label="My Profile" active={activeTab === "profile"} onClick={() => setActiveTab("profile")} />}
+              {appFeatures["departments"] !== false && <NavItem icon={<Users className="w-5 h-5" />} label="Departments" active={activeTab === "departments"} onClick={() => { setActiveTab("departments"); setSelectedDept(null); }} />}
+              {appFeatures["wallet"] !== false && <NavItem icon={<Wallet className="w-5 h-5" />} label="Wallet" active={activeTab === "wallet"} onClick={() => setActiveTab("wallet")} />}
 
-              <div className="mt-4 mb-1">
-                <p className="px-3 py-1 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Explore</p>
-                {appFeatures["people"] !== false && <NavItem icon={<User className="w-5 h-5" />} label="My Profile" active={activeTab === "profile"} onClick={() => setActiveTab("profile")} />}
-                {appFeatures["pages"] !== false && <NavItem icon={<Flag className="w-5 h-5" />} label="Pages" />}
-                {appFeatures["departments"] !== false && <NavItem icon={<Users className="w-5 h-5" />} label="Departments" active={activeTab === "departments"} onClick={() => { setActiveTab("departments"); setSelectedDept(null); }} />}
-                {appFeatures["events"] !== false && <NavItem icon={<Calendar className="w-5 h-5" />} label="Events" />}
-                {appFeatures["watch"] !== false && <NavItem icon={<Tv className="w-5 h-5" />} label="Watch" />}
-                {appFeatures["blogs"] !== false && <NavItem icon={<Rss className="w-5 h-5" />} label="Blogs" />}
-                {appFeatures["marketplace"] !== false && <NavItem icon={<Store className="w-5 h-5" />} label="Marketplace" />}
-                {appFeatures["funding"] !== false && <NavItem icon={<BadgeDollarSign className="w-5 h-5" />} label="Funding" />}
-                {appFeatures["jobs"] !== false && <NavItem icon={<Briefcase className="w-5 h-5" />} label="Jobs" />}
-                {appFeatures["movies"] !== false && <NavItem icon={<Film className="w-5 h-5" />} label="Movies" />}
-              </div>
-            </div>
+              {/* Unbuilt sections stay discoverable without cluttering the nav. */}
+              <button
+                type="button"
+                onClick={() => setExpandedMenus((prev) => ({ ...prev, coming_soon: !prev.coming_soon }))}
+                aria-expanded={!!expandedMenus["coming_soon"]}
+                className="mt-4 flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left transition-colors hover:bg-surface-2"
+              >
+                <span className="eyebrow">Coming soon</span>
+                <ChevronDown className={cn("h-3.5 w-3.5 text-muted transition-transform duration-200", expandedMenus["coming_soon"] && "rotate-180")} aria-hidden />
+              </button>
+              {expandedMenus["coming_soon"] && (
+                <div className="animate-in fade-in slide-in-from-top-1 duration-200">
+                  {appFeatures["memories"] !== false && <NavItem icon={<ImageIcon className="w-5 h-5" />} label="Memories" />}
+                  {appFeatures["pages"] !== false && <NavItem icon={<Flag className="w-5 h-5" />} label="Pages" />}
+                  {appFeatures["events"] !== false && <NavItem icon={<Calendar className="w-5 h-5" />} label="Events" />}
+                  {appFeatures["watch"] !== false && <NavItem icon={<Tv className="w-5 h-5" />} label="Watch" />}
+                  {appFeatures["blogs"] !== false && <NavItem icon={<Rss className="w-5 h-5" />} label="Blogs" />}
+                  {appFeatures["marketplace"] !== false && <NavItem icon={<Store className="w-5 h-5" />} label="Marketplace" />}
+                  {appFeatures["funding"] !== false && <NavItem icon={<BadgeDollarSign className="w-5 h-5" />} label="Funding" />}
+                  {appFeatures["jobs"] !== false && <NavItem icon={<Briefcase className="w-5 h-5" />} label="Jobs" />}
+                  {appFeatures["movies"] !== false && <NavItem icon={<Film className="w-5 h-5" />} label="Movies" />}
+                </div>
+              )}
+            </nav>
 
-            <div className="bg-gradient-to-br from-primary-600 to-indigo-700 rounded-2xl p-6 text-white shadow-lg overflow-hidden relative">
+            <div className="bg-brand-gradient rounded-2xl p-6 text-white shadow-lg overflow-hidden relative">
               <div className="relative z-10">
                 <p className="text-primary-100 text-sm opacity-80 mb-1">Coin Balance</p>
-                <h3 className="text-3xl font-bold mb-4 font-mono">¢{balance.toLocaleString()}</h3>
-                <button onClick={() => setActiveTab("wallet")} className="w-full bg-white/20 hover:bg-white/30 backdrop-blur-md text-white py-2 rounded-xl text-sm font-medium transition-all">View History</button>
+                <h3 className="text-3xl font-semibold mb-4 font-mono">¢{balance.toLocaleString()}</h3>
+                <button onClick={() => setActiveTab("wallet")} className="w-full bg-surface/20 hover:bg-surface/30 backdrop-blur-md text-white py-2 rounded-xl text-sm font-medium transition-all">View History</button>
               </div>
               <div className="absolute -right-4 -bottom-4 opacity-20 transform rotate-12"><Trophy className="w-32 h-32" /></div>
             </div>
@@ -1114,27 +1174,27 @@ export default function Dashboard() {
             <OfficePerksWidget />
 
             {/* Employee Exchange */}
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-              <div className="p-5 border-t border-slate-100 bg-slate-50/30">
+            <div className="bg-surface rounded-2xl border border-edge overflow-hidden shadow-sm">
+              <div className="p-5 border-t border-edge-soft bg-canvas/30">
                 <div className="flex justify-between items-center mb-4">
                   <div>
-                    <h3 className="font-bold text-slate-800 text-sm">Employee Exchange</h3>
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">User-posted Items</p>
+                    <h3 className="font-semibold text-fg text-sm">Employee Exchange</h3>
+                    <p className="text-2xs text-muted font-semibold uppercase tracking-widest">User-posted Items</p>
                   </div>
-                  <button onClick={() => setIsListExchangeItemModalOpen(true)} className="flex items-center gap-1 text-[8px] font-black text-white bg-slate-800 px-3 py-1.5 rounded-lg hover:bg-slate-700 transition-colors uppercase tracking-widest">
+                  <button onClick={() => setIsListExchangeItemModalOpen(true)} className="flex items-center gap-1 text-2xs font-bold text-canvas bg-fg px-3 py-1.5 rounded-lg hover:bg-fg/90 transition-colors uppercase tracking-widest">
                     <Plus className="w-2.5 h-2.5" /> LIST ITEM
                   </button>
                 </div>
                 <div className="space-y-3">
                   {exchangeItems.length === 0 && (
-                    <div className="text-center py-4 border-2 border-dashed border-slate-200 rounded-2xl">
-                      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest italic">No global items listed.</p>
+                    <div className="text-center py-4 border-2 border-dashed border-edge rounded-2xl">
+                      <p className="text-2xs text-muted font-semibold uppercase tracking-widest italic">No global items listed.</p>
                     </div>
                   )}
                   {exchangeItems.map((item: any) => (
-                    <div key={item.id} className="flex items-center justify-between p-2 bg-white rounded-xl shadow-sm border border-slate-100">
+                    <div key={item.id} className="flex items-center justify-between p-2 bg-surface rounded-xl shadow-sm border border-edge-soft">
                       <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-8 h-8 bg-slate-100 rounded flex items-center justify-center shrink-0 overflow-hidden">
+                        <div className="w-8 h-8 bg-surface-2 rounded flex items-center justify-center shrink-0 overflow-hidden">
                           {item.image_url ? (
                             <img src={item.image_url} alt="" className="w-full h-full object-cover" />
                           ) : (
@@ -1142,19 +1202,19 @@ export default function Dashboard() {
                           )}
                         </div>
                         <div className="min-w-0">
-                          <p className="text-[10px] font-bold text-slate-800 truncate">{item.name}</p>
-                          <p className="text-[8px] text-slate-400 truncate">by {item.seller?.full_name}</p>
+                          <p className="text-2xs font-semibold text-fg truncate">{item.name}</p>
+                          <p className="text-2xs text-muted truncate">by {item.seller?.full_name}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-[10px] font-black text-primary-600">{item.price} ¢</span>
+                        <span className="text-2xs font-bold text-primary-600">{item.price} ¢</span>
                         {item.seller_id === user?.id ? (
-                          <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest px-2 py-1">Yours</span>
+                          <span className="text-2xs font-bold text-muted uppercase tracking-widest px-2 py-1">Yours</span>
                         ) : (
                           <button
                             onClick={() => handleBuyExchangeItem(item)}
                             disabled={isBuyingItem === item.id}
-                            className="text-[8px] font-black text-white bg-primary-600 hover:bg-primary-700 disabled:opacity-50 px-2.5 py-1 rounded-lg uppercase tracking-widest transition-colors"
+                            className="text-2xs font-bold text-white bg-primary-600 hover:bg-primary-700 disabled:opacity-50 px-2.5 py-1 rounded-lg uppercase tracking-widest transition-colors"
                           >
                             {isBuyingItem === item.id ? "…" : "Buy"}
                           </button>
@@ -1169,6 +1229,8 @@ export default function Dashboard() {
             <NetworkWidget />
           </aside>
         </div>
+
+        <MobileTabBar />
 
         {/* Modals */}
         <ShareModal />

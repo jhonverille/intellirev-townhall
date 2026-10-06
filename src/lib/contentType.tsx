@@ -18,7 +18,7 @@ export function contentTypeIcon(type: string | undefined, className = "w-4 h-4")
     case "sticker":
       return <Sticker className={`${className} text-amber-500`} />;
     default:
-      return <Package className={`${className} text-slate-400`} />;
+      return <Package className={`${className} text-muted`} />;
   }
 }
 

@@ -2,17 +2,142 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+  Design tokens. Values are RGB triplets so Tailwind can apply opacity
+  (see tailwind.config.js). Light is the default; `.dark` on <html> swaps them.
+*/
 @layer base {
-  html {
-    font-size: 18px; /* Scales the entire rem-based UI — bump to 19px for even larger */
+  :root {
+    color-scheme: light;
+
+    /* Brand: a slightly deeper, less saturated blue than Tailwind's default. */
+    --p-50: 242 246 253;
+    --p-100: 227 236 251;
+    --p-200: 196 215 246;
+    --p-300: 147 181 238;
+    --p-400: 92 143 227;
+    --p-500: 58 111 216;
+    --p-600: 42 86 196;
+    --p-700: 36 70 163;
+    --p-800: 33 60 133;
+    --p-900: 31 52 108;
+    --p-950: 21 33 71;
+
+    --c-canvas: 246 247 250;
+    --c-surface: 255 255 255;
+    --c-surface-2: 243 244 247;
+    --c-surface-3: 232 234 239;
+    --c-edge: 228 231 237;
+    --c-edge-soft: 238 240 244;
+    --c-edge-strong: 203 208 218;
+    --c-fg: 15 23 42;
+    --c-fg-2: 51 65 85;
+    --c-muted: 100 116 139;
+    --c-faint: 148 163 184;
+    --c-overlay: 15 23 42 / 0.55;
   }
+
+  .dark {
+    color-scheme: dark;
+
+    /* Tints invert (50 becomes a deep wash) and the mid steps lighten so blue
+       text stays readable on dark surfaces. 600/700 remain usable as button
+       fill + hover. */
+    --p-50: 23 36 70;
+    --p-100: 29 47 92;
+    --p-200: 37 61 120;
+    --p-300: 60 95 179;
+    --p-400: 106 151 234;
+    --p-500: 90 136 228;
+    --p-600: 79 127 224;
+    --p-700: 62 111 211;
+    --p-800: 157 186 241;
+    --p-900: 195 213 247;
+    --p-950: 224 233 251;
+
+    --c-canvas: 10 14 24;
+    --c-surface: 17 23 37;
+    --c-surface-2: 25 32 48;
+    --c-surface-3: 35 43 62;
+    --c-edge: 36 44 63;
+    --c-edge-soft: 28 36 52;
+    --c-edge-strong: 58 68 92;
+    --c-fg: 237 240 245;
+    --c-fg-2: 198 205 218;
+    --c-muted: 142 152 172;
+    --c-faint: 98 108 130;
+    --c-overlay: 0 0 0 / 0.7;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
-    @apply text-slate-900 bg-slate-50;
+    @apply bg-canvas text-fg antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  /* Keyboard focus is visible everywhere; mouse clicks don't show a ring. */
+  :focus-visible {
+    outline: 2px solid rgb(var(--p-500));
+    outline-offset: 2px;
+  }
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  ::selection {
+    background: rgb(var(--p-200));
+    color: rgb(var(--c-fg));
+  }
+
+  /* Honor the OS "reduce motion" setting: keep state changes, drop the animation. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* Section label: small caps metadata. Replaces the 8–10px uppercase pattern. */
+  .eyebrow {
+    @apply text-2xs font-semibold uppercase tracking-widest text-muted;
+  }
+
+  .skeleton {
+    @apply animate-pulse rounded-md bg-surface-3;
   }
 }
 
 @layer utilities {
   .text-balance {
     text-wrap: balance;
+  }
+
+  /* Brand gradient for feature cards. Fixed colors: the themed primary scale
+     lightens in dark mode, which would wash out the white text on these. */
+  .bg-brand-gradient {
+    background-image: linear-gradient(135deg, rgb(42 86 196) 0%, rgb(31 52 108) 100%);
+  }
+
+  /* Thin, unobtrusive scrollbars for panels and popovers. */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--c-edge-strong)) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: rgb(var(--c-edge-strong));
+    border-radius: 9999px;
   }
 }

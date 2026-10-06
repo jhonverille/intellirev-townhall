@@ -2,7 +2,10 @@
 
 import React, { useState } from "react";
 import { useDashboard } from "@/context/DashboardContext";
-import { X, Send, Coins, ArrowRight, ShieldAlert } from "lucide-react";
+import { Send, Coins, ArrowRight, ShieldAlert } from "lucide-react";
+import { Modal } from "@/components/ui/Modal";
+
+import { notify } from "@/lib/notify";
 
 export function SendCoinsModal() {
   const {
@@ -23,16 +26,16 @@ export function SendCoinsModal() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!recipientId) {
-      alert("Please select a recipient.");
+      notify("Please select a recipient.");
       return;
     }
     const transferAmount = Number(amount);
     if (isNaN(transferAmount) || transferAmount <= 0) {
-      alert("Please enter a valid transfer amount.");
+      notify("Please enter a valid transfer amount.");
       return;
     }
     if (transferAmount > balance) {
-      alert("Insufficient balance.");
+      notify("Insufficient balance.");
       return;
     }
 
@@ -53,46 +56,33 @@ export function SendCoinsModal() {
   const selectedRecipient = allUsers.find((u) => u.id === recipientId);
 
   return (
-    <div
-      className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-      onClick={() => setIsSendCoinsModalOpen(false)}
-    >
-      <div
-        className="bg-white rounded-3xl w-full max-w-md shadow-2xl animate-in fade-in zoom-in-95 overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Modal onClose={() => setIsSendCoinsModalOpen(false)} labelledBy="send-coins-title" size="md" className="overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-          <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-            <Coins className="w-5 h-5 text-primary-600 animate-pulse" /> Send HR Coins
+        <div className="flex items-center px-6 py-4 pr-14 border-b border-edge-soft">
+          <h3 id="send-coins-title" className="text-lg font-semibold text-fg flex items-center gap-2">
+            <Coins className="w-5 h-5 text-primary-600" aria-hidden /> Send HR Coins
           </h3>
-          <button
-            onClick={() => setIsSendCoinsModalOpen(false)}
-            className="w-8 h-8 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Content */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {/* Current Balance Widget */}
-          <div className="bg-gradient-to-r from-primary-50 to-indigo-50 border border-primary-100/50 rounded-2xl p-4 flex justify-between items-center">
+          <div className="bg-primary-50 border border-primary-100/50 rounded-2xl p-4 flex justify-between items-center">
             <div>
-              <p className="text-[10px] font-bold text-primary-600 uppercase tracking-widest">Your Balance</p>
-              <p className="text-xs text-slate-500 mt-0.5">Available for transfer</p>
+              <p className="text-2xs font-semibold text-primary-600 uppercase tracking-widest">Your Balance</p>
+              <p className="text-xs text-muted mt-0.5">Available for transfer</p>
             </div>
-            <span className="text-2xl font-black text-primary-700 font-mono">¢{balance.toLocaleString()}</span>
+            <span className="text-2xl font-bold text-primary-700 font-mono">¢{balance.toLocaleString()}</span>
           </div>
 
           {/* Recipient Selection */}
           <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Recipient *</label>
+            <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1.5">Recipient *</label>
             <select
               required
               value={recipientId}
               onChange={(e) => setRecipientId(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 text-slate-800"
+              className="w-full bg-canvas border border-edge rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 text-fg"
             >
               <option value="">Select a colleague...</option>
               {allUsers.map((u) => (
@@ -105,9 +95,9 @@ export function SendCoinsModal() {
 
           {/* Amount Input */}
           <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Amount (Coins) *</label>
+            <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1.5">Amount (Coins) *</label>
             <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold font-mono">¢</span>
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted font-semibold font-mono">¢</span>
               <input
                 type="number"
                 min="1"
@@ -116,7 +106,7 @@ export function SendCoinsModal() {
                 placeholder="0"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value === "" ? "" : Number(e.target.value))}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 font-mono text-slate-800"
+                className="w-full bg-canvas border border-edge rounded-xl pl-8 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 font-mono text-fg"
               />
             </div>
             {amount !== "" && amount > balance && (
@@ -128,25 +118,25 @@ export function SendCoinsModal() {
 
           {/* Note Input */}
           <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Personal Message</label>
+            <label className="block text-xs font-semibold text-muted uppercase tracking-widest mb-1.5">Personal Message</label>
             <textarea
               placeholder="e.g. Thanks for the help on the roadmap!"
               rows={3}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none text-slate-800"
+              className="w-full bg-canvas border border-edge rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none text-fg"
               maxLength={200}
             />
           </div>
 
           {/* Transfer Preview if selected */}
           {selectedRecipient && amount !== "" && amount > 0 && amount <= balance && (
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-600 flex items-center justify-center gap-2 animate-in fade-in duration-200">
-              <span className="font-bold">You</span>
-              <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
-              <span className="font-bold text-primary-600">¢{amount}</span>
-              <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
-              <span className="font-bold">{selectedRecipient.full_name}</span>
+            <div className="p-3 bg-canvas rounded-xl border border-edge text-xs text-fg-2 flex items-center justify-center gap-2 animate-in fade-in duration-200">
+              <span className="font-semibold">You</span>
+              <ArrowRight className="w-3.5 h-3.5 text-muted" />
+              <span className="font-semibold text-primary-600">¢{amount}</span>
+              <ArrowRight className="w-3.5 h-3.5 text-muted" />
+              <span className="font-semibold">{selectedRecipient.full_name}</span>
             </div>
           )}
 
@@ -155,14 +145,14 @@ export function SendCoinsModal() {
             <button
               type="button"
               onClick={() => setIsSendCoinsModalOpen(false)}
-              className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-3 rounded-xl text-sm font-bold transition-all active:scale-95"
+              className="flex-1 bg-surface-2 hover:bg-surface-3 text-fg-2 py-3 rounded-xl text-sm font-semibold transition-all active:scale-95"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting || !recipientId || amount === "" || amount <= 0 || amount > balance}
-              className="flex-1 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white py-3 rounded-xl text-sm font-bold transition-all active:scale-95 flex items-center justify-center gap-2 shadow-md shadow-primary-200"
+              className="flex-1 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white py-3 rounded-xl text-sm font-semibold transition-all active:scale-95 flex items-center justify-center gap-2 shadow-md shadow-primary-200"
             >
               {isSubmitting ? "Sending..." : (
                 <>
@@ -172,7 +162,6 @@ export function SendCoinsModal() {
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </Modal>
   );
 }

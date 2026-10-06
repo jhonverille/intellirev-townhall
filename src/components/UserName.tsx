@@ -31,9 +31,9 @@ export function UserName({
 }
 
 const SIZES = {
-  xs: { text: "text-[8px]", pad: "px-1 py-0", icon: "text-[9px]" },
-  sm: { text: "text-[9px]", pad: "px-1.5 py-0.5", icon: "text-[11px]" },
-  md: { text: "text-[10px]", pad: "px-2 py-0.5", icon: "text-sm" },
+  xs: { text: "text-2xs", pad: "px-1 py-0", icon: "text-2xs" },
+  sm: { text: "text-2xs", pad: "px-1.5 py-0.5", icon: "text-2xs" },
+  md: { text: "text-2xs", pad: "px-2 py-0.5", icon: "text-sm" },
 };
 
 /**
@@ -71,7 +71,7 @@ export function BadgeChip({
       {...(onClick ? { onClick, type: "button" as const } : {})}
       title={title}
       style={style}
-      className={`inline-flex items-center gap-1 rounded border font-black uppercase tracking-widest shrink-0 ${s.pad} ${s.text} ${
+      className={`inline-flex items-center gap-1 rounded border font-bold uppercase tracking-widest shrink-0 ${s.pad} ${s.text} ${
         isFeatured ? "ring-2 ring-offset-1" : ""
       } ${onClick ? "cursor-pointer hover:brightness-95 transition-all" : ""}`}
     >

@@ -157,6 +157,8 @@ export interface DashboardContextValue {
   // Pagination — Posts
   postsPage: number;
   hasMorePosts: boolean;
+  /** True while the initial dashboard data (posts, perks, colleagues…) is being fetched. */
+  isDataLoading: boolean;
   isLoadingMorePosts: boolean;
   loadMorePosts: () => Promise<void>;
 
