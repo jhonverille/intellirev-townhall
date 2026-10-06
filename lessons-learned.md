@@ -1,0 +1,4 @@
+## 2026-10-06 — Playwright tested a stale server
+**Mistake:** A `next start` smoke-test server started in the background and later "stopped" with TaskStop left its `node.exe` child alive on Windows, still serving an old build on port 3123. `reuseExistingServer: !process.env.CI` then made Playwright silently test that old build, so a passing/failing result said nothing about the current code.
+**Correction:** Kill the actual listener (`netstat -ano | grep :PORT` → `taskkill //PID … //F`) and set `reuseExistingServer: false` so Playwright fails loudly if the port is busy. Clicks on statically prerendered pages must retry until the UI reacts (`expect(async…).toPass()`), because a click before hydration is lost.
+**Rule:** Before trusting a browser test result, confirm the server under test was started by the test run. Never configure Playwright to reuse an existing server for build-verification tests.

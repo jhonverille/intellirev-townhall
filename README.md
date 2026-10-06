@@ -42,7 +42,16 @@ Townhall is a high-fidelity, enterprise-grade internal employee network platform
    ```
 
 4. Database Setup:
-   Ensure your Supabase project contains the appropriate schemas for `profiles`, `posts`, `internal_content`, `purchases`, and `ledger`. (Detailed SQL migrations are located in the `Extras/` folder if available).
+   The schema lives in `supabase/migrations/` (one file per change, in order) and `supabase/schema.sql` is a snapshot of the result. To apply migrations to a Supabase project:
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <your-project-ref>
+   npx supabase db push --linked
+   ```
+   After adding a migration, refresh the snapshot the tests run against:
+   ```bash
+   npx supabase db dump --linked --schema public,storage -f supabase/schema.sql
+   ```
 
 ### Running the App
 Start the development server:
@@ -56,6 +65,9 @@ Navigate to `http://localhost:3000` to view the application.
 - `npm run build`: Builds the application for production.
 - `npm run start`: Starts the production server.
 - `npm run lint`: Lints the source code.
+- `npm test`: Runs lint, the database security suite, and the browser smoke tests.
+- `npm run test:db`: Replays known exploits (self-promotion to admin, forging coins, fake marketplace listings, overwriting others' avatars, …) against a throwaway copy of the schema in Docker and checks that they're blocked while normal flows still work. Needs Docker. Tests live in `supabase/tests/security.sql`.
+- `npm run test:e2e`: Builds the app and runs Playwright smoke tests (`tests/e2e/`) against the production build: redirects, the middleware-bypass header, login page contents. First run: `npx playwright install chromium`.
 
 ## File Structure Overview
 - `src/app/`: Next.js App Router endpoints and layouts.

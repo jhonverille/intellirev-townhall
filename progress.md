@@ -17,7 +17,10 @@ Security hardening + follow-up fixes from the 2026-10-05 project evaluation (fre
 6. Next.js 14.2.3 -> 14.2.35 (pinned), npm audit fix (ws, nanoid) — done; images.unoptimized (optimizer endpoint verified off)
 7. Share double count removed (page.tsx handleShare) + ShareModal stale-state fix; setPosts context type widened — done
 8. Feed pagination: one server query per tab (fetchPostsPage), reload on tab query change, stable ordering, dedupe — done (typecheck/build only; not exercised in a browser)
-9. Cleanup — PENDING, USER: `! docker rm -f townhall-test`; add `supabase/.temp` to .gitignore; revoke sbp_ token; confirm sb_secret_ key deleted
+9. Committed on branch security-hardening: 7df9b63 (migrations), 9a5a83d (app fixes), 9eac815 (removed public test creds from login) — done
+10. Abuse audit of profiles (2026-10-06) — done: 4 profiles, balances 140–1000, no signs of exploitation. "Test Employee" (oldest account) has role=admin — likely the formerly public test login.
+11. Regression safety net — done: .eslintrc.json (next/core-web-vitals, no-img-element off; 5 lint errors fixed), `npm run test:db` (scripts/test-db.mjs runs supabase/tests/security.sql in a throwaway Docker Postgres against supabase/schema.sql; 25/25 PASS; verified it FAILS when the profiles trigger is removed), `npm run test:e2e` (Playwright smoke: redirects, middleware bypass header, no role picker/creds, optimizer off; 4 tests, stable over 2 repeats). `npm test` chains all three.
+12. Cleanup — PENDING, USER: rotate test account password; `! docker rm -f townhall-test`; revoke sbp_ token; confirm sb_secret_ key deleted; merge branch + deploy; browser-check Load More on Popular/Saved/My Articles
 
 ## Last Verified State
 tsc --noEmit exit 0; next build OK on 14.2.35; `next start` smoke test: /login 200, / and /admin 307 -> /login when logged out, x-middleware-subrequest bypass header no longer bypasses, /_next/image 404 (optimizer off), role picker absent from /login HTML. Local DB tests 24/24 PASS.
