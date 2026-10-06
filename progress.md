@@ -7,7 +7,9 @@ Upgrade Next.js 14.2.35 -> 15.x (>= 15.5.24 to clear the remaining critical advi
 3. tsc + lint + next build — done, zero code changes needed. Added outputFileTracingRoot to next.config.mjs (stray C:\Users\jhonv\package-lock.json confused root detection)
 4. npm test on the Next 15 build — done: lint clean, db 25/25, e2e 4/4
 5. npm audit --omit=dev: all `next` advisories gone; only Next's bundled postcss (build-time) remains, fixed only by Next 16 — done
-6. Commit — pending
+6. Commit — done (472fde5)
+7. Merge: main fast-forwarded to 472fde5 and pushed to origin (2026-10-06); security-hardening pushed too.
+8. Deploy investigation (2026-10-06): user says "firebase". Firebase CLI 15.6.0 logged in; account has 3 projects (antigravity-portfolio-999, jhonverille-portfolio-web, work-hub-53aa2). No App Hosting backends anywhere; work-hub is on Spark (free). work-hub-53aa2.web.app serves a DIFFERENT static Next.js app ("Work Hub", no Townhall markers). => Townhall has never been deployed. No firebase.json/.firebaserc in repo. Middleware needs a server: Firebase App Hosting or webframeworks SSR both need Blaze; static export (Spark) would need client-side auth guards instead of middleware. Asked user to choose.
 
 ## Last Verified State
 `npm test` fully green on Next 15.5.27 / React 19.3.0 (2026-10-06). Logged-in UI NOT exercised (needs a real session) — user should click through after deploy.
