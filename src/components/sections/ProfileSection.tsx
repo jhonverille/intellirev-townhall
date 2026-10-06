@@ -312,7 +312,7 @@ export function ProfileSection() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {myConnections.length === 0 && (
             <div className="col-span-full py-8 text-center border-2 border-dashed border-slate-200 rounded-2xl">
-              <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px]">You haven't connected with anyone yet.</p>
+              <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px]">You haven&apos;t connected with anyone yet.</p>
             </div>
           )}
           {myConnections.map((conn) => {

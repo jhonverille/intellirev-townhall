@@ -88,7 +88,7 @@ export function NewsFeed() {
           <h2 className="text-2xl font-bold text-slate-800 tracking-tight">
             Good Morning, <span className="text-primary-600">{profile?.full_name?.split(" ")[0] || "Employee"}</span> 👋
           </h2>
-          <p className="text-slate-500 mt-1">Ready to explore what's new in the office today?</p>
+          <p className="text-slate-500 mt-1">Ready to explore what&apos;s new in the office today?</p>
         </div>
         <div className="hidden sm:block">
           <div className="bg-emerald-50 text-emerald-600 px-3 py-1 rounded-full text-[10px] font-black border border-emerald-100 tracking-tighter uppercase">

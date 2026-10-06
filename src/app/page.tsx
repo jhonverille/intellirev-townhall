@@ -394,6 +394,8 @@ export default function Dashboard() {
       setHasMorePosts(data.length === PAGE_SIZE);
       await fetchReactionSummaries(data.map((p) => p.id));
     })();
+    // Reload only when the tab's query changes; fetchPostsPage is recreated every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, user, feedQuery]);
 
   const loadMorePosts = async () => {
@@ -965,7 +967,7 @@ export default function Dashboard() {
                       </div>
                     )}
                     {searchResults.profiles.length === 0 && searchResults.posts.length === 0 && searchResults.perks.length === 0 && searchResults.marketplace.length === 0 && (
-                      <div className="p-8 text-center text-slate-400"><p className="text-xs font-bold uppercase tracking-widest">No results found for "{searchQuery}"</p></div>
+                      <div className="p-8 text-center text-slate-400"><p className="text-xs font-bold uppercase tracking-widest">No results found for &ldquo;{searchQuery}&rdquo;</p></div>
                     )}
                   </div>
                 )}

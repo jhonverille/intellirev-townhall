@@ -1,0 +1,8 @@
+{
+  "extends": "next/core-web-vitals",
+  "rules": {
+    // Images are user uploads served from Supabase Storage, and the Next image
+    // optimizer is disabled in next.config.mjs, so <Image /> would add nothing.
+    "@next/next/no-img-element": "off"
+  }
+}

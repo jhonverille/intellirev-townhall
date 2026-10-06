@@ -795,7 +795,7 @@ export default function AdminDashboard() {
                         {perks.map(perk => (
                            <div key={perk.id} className="border border-slate-200 rounded-xl p-4 bg-slate-50 flex gap-3">
                               <div className="w-12 h-12 bg-white border border-slate-200 rounded flex items-center justify-center shrink-0 overflow-hidden">
-                                 {perk.thumbnail_url ? <img src={perk.thumbnail_url} className="w-full h-full object-cover" /> : contentTypeIcon(perk.content_type, "w-5 h-5")}
+                                 {perk.thumbnail_url ? <img src={perk.thumbnail_url} alt={perk.title} className="w-full h-full object-cover" /> : contentTypeIcon(perk.content_type, "w-5 h-5")}
                               </div>
                               <div className="flex-1 min-w-0">
                                  <p className="font-bold text-slate-800 text-sm line-clamp-1">{perk.title}</p>
@@ -913,7 +913,7 @@ export default function AdminDashboard() {
                         <h2 className="text-lg font-bold text-slate-800 flex items-center gap-3">
                           <LayoutList className="w-5 h-5 text-primary-600" /> Platform Navigation
                         </h2>
-                        <p className="text-sm text-slate-500 mt-1">Toggle which items appear on the user's left sidebar. Changes apply immediately.</p>
+                        <p className="text-sm text-slate-500 mt-1">Toggle which items appear on the user&apos;s left sidebar. Changes apply immediately.</p>
                      </div>
                   </div>
 
