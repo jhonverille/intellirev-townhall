@@ -10,7 +10,6 @@ import { StickerText } from "@/components/StickerText";
 export function ShareModal() {
   const {
     user,
-    posts,
     shareModalPost,
     setShareModalPost,
     isSharingPost,
@@ -42,8 +41,10 @@ export function ShareModal() {
         .single();
 
       if (!insertError && newPost) {
+        // Functional update: handleShare has just bumped shares_count, and a
+        // spread of the captured `posts` would overwrite that change.
+        setPosts((prev) => [newPost as any, ...prev]);
         await handleShare(shareModalPost.id);
-        setPosts([newPost as any, ...posts]);
       } else {
         alert("Failed to share post: " + insertError?.message);
       }

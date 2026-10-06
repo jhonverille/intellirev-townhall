@@ -15,7 +15,7 @@ export interface DashboardContextValue {
 
   // Feed
   posts: Post[];
-  setPosts: (posts: Post[]) => void;
+  setPosts: React.Dispatch<React.SetStateAction<Post[]>>;
   newPostContent: string;
   setNewPostContent: (v: string) => void;
   newPostImage: File | null;

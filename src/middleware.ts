@@ -60,7 +60,8 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/login', request.url))
   }
 
-  // Client-side layouts or components will handle is_active checks to prevent edge database latency
+  // getUser() returns the user's current app_metadata from the auth server, so this sees a
+  // deactivation immediately. tr_sync_is_active_to_auth copies profiles.is_active (set in /admin) here.
   if (user && user.app_metadata?.is_active === false && !request.nextUrl.pathname.startsWith('/login')) {
     await supabase.auth.signOut()
     return NextResponse.redirect(new URL('/login?error=Account deactivated by Admin.', request.url))

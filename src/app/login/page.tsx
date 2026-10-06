@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRouter } from "next/navigation";
-import { Lock, Mail, User, ShieldCheck, ChevronRight } from "lucide-react";
+import { Lock, Mail, User, ChevronRight } from "lucide-react";
 
 export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true);
@@ -15,7 +15,6 @@ export default function AuthPage() {
     email: "",
     password: "",
     fullName: "",
-    role: "employee",
   });
 
   const handleAuth = async (e: React.FormEvent) => {
@@ -38,7 +37,6 @@ export default function AuthPage() {
           options: {
             data: {
               full_name: formData.fullName,
-              role: formData.role,
             },
           },
         });
@@ -93,21 +91,6 @@ export default function AuthPage() {
                         value={formData.fullName}
                         onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                       />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Workspace Role</label>
-                    <div className="relative group">
-                      <ShieldCheck className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 group-focus-within:text-primary-500 transition-colors" />
-                      <select
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 pl-11 pr-4 text-sm text-slate-900 focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all appearance-none"
-                        value={formData.role}
-                        onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                      >
-                        <option value="employee" className="text-slate-900">Employee</option>
-                        <option value="admin" className="text-slate-900">Admin / HR</option>
-                      </select>
                     </div>
                   </div>
                 </>

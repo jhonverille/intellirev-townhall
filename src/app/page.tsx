@@ -46,6 +46,27 @@ const TOP_EARNERS = [
 const PAGE_SIZE = 10;
 const PERKS_PAGE_SIZE = 4;
 
+// The server query that backs each feed tab. Page 0 and "Load More" must use the
+// same query, so `posts` is reloaded whenever the active tab's query changes.
+// feed / feed_recent / feed_discover share "latest" (Discover shuffles client-side).
+type FeedQuery = "latest" | "popular" | "mine" | "saved";
+const feedQueryFor = (tab: ActiveTab): FeedQuery | null => {
+  switch (tab) {
+    case "feed":
+    case "feed_recent":
+    case "feed_discover":
+      return "latest";
+    case "feed_popular":
+      return "popular";
+    case "my_articles":
+      return "mine";
+    case "saved_posts":
+      return "saved";
+    default:
+      return null;
+  }
+};
+
 export default function Dashboard() {
   const router = useRouter();
   const [user, setUser] = useState<SupabaseUser | null>(null);
@@ -124,6 +145,7 @@ export default function Dashboard() {
   // Pagination states
   const [postsPage, setPostsPage] = useState(0);
   const [hasMorePosts, setHasMorePosts] = useState(true);
+  const [feedQuery, setFeedQuery] = useState<FeedQuery>("latest");
   const [isLoadingMorePosts, setIsLoadingMorePosts] = useState(false);
   const [perksPage, setPerksPage] = useState(0);
   const [hasMorePerks, setHasMorePerks] = useState(true);
@@ -199,8 +221,13 @@ export default function Dashboard() {
       const { data: stickersData } = await supabase.from("internal_content").select("*").eq("content_type", "sticker").order("price");
       if (stickersData) setStickerCatalog(stickersData as Perk[]);
 
-      const { data: postsData } = await supabase.from("posts").select(POST_SELECT).order("created_at", { ascending: false }).range(0, PAGE_SIZE - 1);
+      // Same ordering as fetchPostsPage("latest", …) so "Load More" continues this page exactly.
+      const { data: postsData } = await supabase.from("posts").select(POST_SELECT).order("created_at", { ascending: false }).order("id", { ascending: false }).range(0, PAGE_SIZE - 1);
       if (postsData) {
+        // Invalidate any in-flight tab reload; if a non-"latest" tab is open, the
+        // feedQuery change makes the tab effect reload it.
+        feedRequestRef.current++;
+        setFeedQuery("latest");
         setPosts(postsData as Post[]);
         setPostsPage(0);
         setHasMorePosts(postsData.length === PAGE_SIZE);
@@ -330,60 +357,60 @@ export default function Dashboard() {
     setPostReactions((prev) => ({ ...prev, ...next }));
   };
 
+  const fetchPostsPage = async (q: FeedQuery, page: number): Promise<Post[] | null> => {
+    const from = page * PAGE_SIZE;
+    const to = from + PAGE_SIZE - 1;
+
+    let query = supabase.from("posts").select(POST_SELECT);
+    if (q === "mine") query = query.eq("author_id", user!.id);
+    if (q === "saved") {
+      const savedArr = Array.from(savedPostIds);
+      if (savedArr.length === 0) return [];
+      query = query.in("id", savedArr);
+    }
+
+    // created_at + id tiebreakers keep page boundaries stable, so no post repeats or is skipped.
+    const ordered = q === "popular"
+      ? query.order("likes_count", { ascending: false }).order("created_at", { ascending: false })
+      : query.order("created_at", { ascending: false });
+    const { data } = await ordered.order("id", { ascending: false }).range(from, to);
+    return data as Post[] | null;
+  };
+
+  // Ignores responses from a query the user has already navigated away from.
+  const feedRequestRef = useRef(0);
+
+  useEffect(() => {
+    const q = feedQueryFor(activeTab);
+    if (!user || !q || q === feedQuery) return;
+    const requestId = ++feedRequestRef.current;
+    setFeedQuery(q);
+    setHasMorePosts(false);
+    (async () => {
+      const data = await fetchPostsPage(q, 0);
+      if (requestId !== feedRequestRef.current || !data) return;
+      setPosts(data);
+      setPostsPage(0);
+      setHasMorePosts(data.length === PAGE_SIZE);
+      await fetchReactionSummaries(data.map((p) => p.id));
+    })();
+  }, [activeTab, user, feedQuery]);
+
   const loadMorePosts = async () => {
     if (isLoadingMorePosts || !hasMorePosts) return;
     setIsLoadingMorePosts(true);
+    const requestId = feedRequestRef.current;
     const nextPage = postsPage + 1;
-    const from = nextPage * PAGE_SIZE;
-    const to = from + PAGE_SIZE - 1;
+    const data = await fetchPostsPage(feedQuery, nextPage);
 
-    let data: Post[] | null = null;
-
-    if (activeTab === "saved_posts") {
-      // Only load more from the saved set — fetch IDs then paginate within them
-      const savedArr = Array.from(savedPostIds);
-      if (savedArr.length === 0) {
-        setHasMorePosts(false);
-        setIsLoadingMorePosts(false);
-        return;
-      }
-      const { data: saved } = await supabase
-        .from("posts")
-        .select(POST_SELECT)
-        .in("id", savedArr)
-        .order("created_at", { ascending: false })
-        .range(from, to);
-      data = saved as Post[] | null;
-    } else if (activeTab === "my_articles") {
-      const { data: mine } = await supabase
-        .from("posts")
-        .select(POST_SELECT)
-        .eq("author_id", user!.id)
-        .order("created_at", { ascending: false })
-        .range(from, to);
-      data = mine as Post[] | null;
-    } else if (activeTab === "feed_popular") {
-      const { data: popular } = await supabase
-        .from("posts")
-        .select(POST_SELECT)
-        .order("likes_count", { ascending: false })
-        .range(from, to);
-      data = popular as Post[] | null;
-    } else {
-      // feed | feed_recent | feed_discover — all use chronological order
-      const { data: latest } = await supabase
-        .from("posts")
-        .select(POST_SELECT)
-        .order("created_at", { ascending: false })
-        .range(from, to);
-      data = latest as Post[] | null;
-    }
-
-    if (data) {
-      setPosts((prev) => [...prev, ...(data as Post[])]);
+    if (data && requestId === feedRequestRef.current) {
+      setPosts((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        return [...prev, ...data.filter((p) => !seen.has(p.id))];
+      });
       setPostsPage(nextPage);
       setHasMorePosts(data.length === PAGE_SIZE);
-      await fetchReactionSummaries(data.map((p: any) => p.id));
+      await fetchReactionSummaries(data.map((p) => p.id));
     }
     setIsLoadingMorePosts(false);
   };
@@ -657,10 +684,11 @@ export default function Dashboard() {
       setShareModalPost(null); return;
     }
     try {
-      await supabase.from("post_shares").insert({ user_id: user!.id, post_id: postId });
-      const { data: newCount } = await supabase.rpc("increment_shares_count", { post_id: postId });
-      if (typeof newCount === "number") {
-        setPosts((prev) => prev.map((p) => p.id === postId ? { ...p, shares_count: newCount } : p));
+      // The update_post_shares_count trigger increments posts.shares_count server-side,
+      // so only mirror it locally — calling increment_shares_count too double-counted.
+      const { error } = await supabase.from("post_shares").insert({ user_id: user!.id, post_id: postId });
+      if (!error) {
+        setPosts((prev) => prev.map((p) => p.id === postId ? { ...p, shares_count: (p.shares_count || 0) + 1 } : p));
         setSharedPostIds((prev) => new Set([...Array.from(prev), postId]));
       }
       if (typeof navigator !== "undefined" && navigator.clipboard) await navigator.clipboard.writeText(`${window.location.origin}/post/${postId}`);
