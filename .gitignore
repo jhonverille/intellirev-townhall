@@ -38,3 +38,6 @@ next-env.d.ts
 
 # Claude Code — per-developer local settings (machine-specific paths/PIDs)
 .claude/settings.local.json
+
+# Supabase CLI local link state
+supabase/.temp
