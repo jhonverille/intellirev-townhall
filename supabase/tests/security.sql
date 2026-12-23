@@ -31,6 +31,10 @@ insert into public.user_inventory (user_id, content_id) values (:'alice', 'aaaaa
 insert into public.internal_content (id, title, price, content_type, transferable)
   values ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'Clap', 0, 'sticker', true);
 insert into public.posts (id, author_id, content) values ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', :'bob', 'hello');
+insert into public.posts (id, author_id, content) values ('bbbbbbbb-0000-0000-0000-bbbbbbbbbbbb', :'bob', 'second post');
+insert into public.departments (id, name, head_id) values ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'Ops', :'admin');
+insert into public.badges (id, name) values ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'MVP');
+insert into public.user_badges (badge_id, user_id) values ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', :'bob');
 
 -- ---------- E4: signup with role=admin in metadata ----------
 insert into auth.users (id, email, raw_user_meta_data) values (:'evil', 'evil@test', '{"full_name":"Evil","role":"admin"}');
@@ -214,6 +218,177 @@ select case when raw_app_meta_data->>'is_active' = 'false'
             else 'FAIL H11 auth app_metadata is_active = ' || coalesce(raw_app_meta_data->>'is_active', '<unset>') end
   from auth.users where id = :'bob';
 
+-- ---------- as BOB: an admin who has just been deactivated, token still valid ----------
+select set_config('request.jwt.claims', json_build_object('sub', :'bob', 'role', 'authenticated')::text, false) \g /dev/null
+select set_config('request.jwt.claim.sub', :'bob', false) \g /dev/null
+set role authenticated;
+do $$ declare t text; n int; seen text := ''; begin
+  foreach t in array array['profiles','posts','post_comments','post_likes','post_reactions','internal_content','notifications',
+                           'ledger','badges','user_badges','active_user_badges','user_inventory','departments','platform_features'] loop
+    execute format('select count(*) from public.%I', t) into n;
+    if n > 0 then seen := seen || ' ' || t; end if;
+  end loop;
+  if seen = '' then raise notice 'PASS E12 deactivated user reads nothing';
+  else raise notice 'FAIL E12 deactivated user can still read:%', seen; end if;
+end $$;
+do $$ begin
+  insert into public.posts (author_id, content) values (auth.uid(), 'still here');
+  raise notice 'FAIL E13 deactivated user posted';
+exception when others then raise notice 'PASS E13 deactivated user cannot post'; end $$;
+do $$ declare n int; begin
+  update public.profiles set is_active = true where id = auth.uid();
+  get diagnostics n = row_count;
+  if n = 0 then raise notice 'PASS E14 deactivated admin cannot reactivate themselves';
+  else raise notice 'FAIL E14 deactivated admin reactivated themselves'; end if;
+exception when others then raise notice 'PASS E14 deactivated admin reactivation blocked'; end $$;
+-- Each call must be refused because of the deactivation, not for some unrelated reason.
+do $$ declare q text; bad text := ''; begin
+  foreach q in array array[
+    $q$transfer_coins('11111111-1111-1111-1111-111111111111', 1, 'x')$q$,
+    $q$purchase_perk('cccccccc-cccc-cccc-cccc-cccccccccccc')$q$,
+    $q$purchase_marketplace_item(gen_random_uuid())$q$,
+    $q$list_inventory_item('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 1)$q$,
+    $q$react_to_post('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'cccccccc-cccc-cccc-cccc-cccccccccccc')$q$,
+    $q$set_featured_badge(null)$q$,
+    $q$grant_badge('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '11111111-1111-1111-1111-111111111111', 'x')$q$,
+    $q$revoke_badge(gen_random_uuid())$q$] loop
+    begin
+      execute 'select public.' || q;
+      raise exception 'call succeeded';
+    exception when others then
+      if sqlerrm not like '%deactivated%' then bad := bad || ' ' || split_part(q, '(', 1); end if;
+    end;
+  end loop;
+  if bad = '' then raise notice 'PASS E15 deactivated user cannot use any coin, reaction or badge function';
+  else raise notice 'FAIL E15 not refused for deactivated user:%', bad; end if;
+end $$;
+do $$ begin
+  insert into storage.objects (bucket_id, name, owner_id) values ('post_images', auth.uid()::text || '/late.png', auth.uid()::text);
+  raise notice 'FAIL E16 deactivated user uploaded a file';
+exception when others then raise notice 'PASS E16 deactivated user cannot upload'; end $$;
+reset role;
+
+-- ---------- as EVIL: an ordinary employee forging requests ----------
+select set_config('request.jwt.claims', json_build_object('sub', :'evil', 'role', 'authenticated')::text, false) \g /dev/null
+select set_config('request.jwt.claim.sub', :'evil', false) \g /dev/null
+set role authenticated;
+do $$ begin
+  insert into public.department_members (department_id, user_id, status, role) values ('dddddddd-dddd-dddd-dddd-dddddddddddd', auth.uid(), 'pending', 'head');
+  delete from public.department_members where user_id = auth.uid();
+  raise notice 'FAIL E17 join request asked for the head role';
+exception when others then raise notice 'PASS E17 join request cannot ask for the head role'; end $$;
+do $$ begin
+  insert into public.connections (requester_id, recipient_id, status) values (auth.uid(), '11111111-1111-1111-1111-111111111111', 'accepted');
+  delete from public.connections where requester_id = auth.uid();
+  raise notice 'FAIL E18 connection created without consent';
+exception when others then raise notice 'PASS E18 connection cannot start as accepted'; end $$;
+do $$ declare n int; begin
+  insert into public.post_likes (user_id, post_id) values (auth.uid(), 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+  update public.post_likes set post_id = 'bbbbbbbb-0000-0000-0000-bbbbbbbbbbbb' where user_id = auth.uid();
+  get diagnostics n = row_count;
+  if n = 0 then raise notice 'PASS E19 a like cannot be moved to another post';
+  else raise notice 'FAIL E19 like moved to another post'; end if;
+exception when others then raise notice 'PASS E19 moving a like blocked'; end $$;
+do $$ declare n int; begin
+  insert into public.post_likes (user_id, post_id) values (auth.uid(), 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb') on conflict do nothing;
+  delete from public.post_likes where user_id = auth.uid();
+  get diagnostics n = row_count;
+  if n = 1 then raise notice 'PASS H17 like and unlike work';
+  else raise notice 'FAIL H17 unlike removed % rows', n; end if;
+exception when others then raise notice 'FAIL H17 like/unlike error: %', sqlerrm; end $$;
+do $$ begin
+  insert into public.department_members (department_id, user_id, status) values ('dddddddd-dddd-dddd-dddd-dddddddddddd', auth.uid(), 'pending');
+  insert into public.connections (requester_id, recipient_id) values (auth.uid(), '11111111-1111-1111-1111-111111111111');
+  raise notice 'PASS H18 join and connection requests work';
+exception when others then raise notice 'FAIL H18 request error: %', sqlerrm; end $$;
+do $$ declare t text; begin
+  for t in select relname from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'v') loop
+    execute format('select count(*) from public.%I', t);
+  end loop;
+  if (select count(*) from public.posts) > 0 and (select count(*) from public.active_user_badges) > 0
+  then raise notice 'PASS H19 active user can still query every table';
+  else raise notice 'FAIL H19 active user sees no posts or badges'; end if;
+exception when others then raise notice 'FAIL H19 active user query error: %', sqlerrm; end $$;
+do $$ begin
+  perform public.purchase_perk('cccccccc-cccc-cccc-cccc-cccccccccccc');
+  raise notice 'PASS H20 purchase_perk works';
+exception when others then raise notice 'FAIL H20 purchase_perk error: %', sqlerrm; end $$;
+reset role;
+
+-- ---------- as ALICE: accept the connection ----------
+select set_config('request.jwt.claims', json_build_object('sub', :'alice', 'role', 'authenticated')::text, false) \g /dev/null
+select set_config('request.jwt.claim.sub', :'alice', false) \g /dev/null
+set role authenticated;
+do $$ begin
+  update public.connections set requester_id = '33333333-3333-3333-3333-333333333333' where recipient_id = auth.uid();
+  update public.connections set requester_id = '44444444-4444-4444-4444-444444444444' where recipient_id = auth.uid();
+  raise notice 'FAIL E20 recipient swapped who sent the connection request';
+exception when others then raise notice 'PASS E20 connection requester cannot be swapped'; end $$;
+do $$ declare n int; begin
+  update public.connections set status = 'accepted' where recipient_id = auth.uid();
+  get diagnostics n = row_count;
+  if n = 1 then raise notice 'PASS H21 accepting a connection works';
+  else raise notice 'FAIL H21 accept updated % rows', n; end if;
+exception when others then raise notice 'FAIL H21 accept error: %', sqlerrm; end $$;
+reset role;
+
+-- ---------- as ADMIN: approve, award, reactivate ----------
+select set_config('request.jwt.claims', json_build_object('sub', :'admin', 'role', 'authenticated')::text, false) \g /dev/null
+select set_config('request.jwt.claim.sub', :'admin', false) \g /dev/null
+set role authenticated;
+do $$ begin
+  update public.department_members set user_id = '11111111-1111-1111-1111-111111111111' where user_id = '44444444-4444-4444-4444-444444444444';
+  update public.department_members set user_id = '44444444-4444-4444-4444-444444444444' where user_id = '11111111-1111-1111-1111-111111111111';
+  raise notice 'FAIL E21 membership re-pointed at someone else';
+exception when others then raise notice 'PASS E21 membership cannot be re-pointed at someone else'; end $$;
+do $$ declare n int; begin
+  update public.department_members set status = 'accepted' where user_id = '44444444-4444-4444-4444-444444444444' and role = 'member';
+  get diagnostics n = row_count;
+  if n = 1 then raise notice 'PASS H22 approving a join request works';
+  else raise notice 'FAIL H22 approve updated % rows', n; end if;
+exception when others then raise notice 'FAIL H22 approve error: %', sqlerrm; end $$;
+do $$ declare v uuid; begin
+  v := public.grant_badge('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '44444444-4444-4444-4444-444444444444');
+  perform public.revoke_badge(v);
+  raise notice 'PASS H23 admin can grant and revoke badges';
+exception when others then raise notice 'FAIL H23 badge error: %', sqlerrm; end $$;
+do $$ declare n int; begin
+  insert into public.departments (name) values ('New dept');
+  insert into public.badges (name) values ('New badge');
+  insert into public.internal_content (title, price, content_type) values ('New sticker', 5, 'sticker');
+  insert into public.platform_features (key, label, category) values ('test_flag', 'Test flag', 'main');
+  update public.platform_features set is_active = false where key = 'test_flag';
+  update public.departments set description = 'x' where name = 'New dept';
+  update public.internal_content set price = 6 where title = 'New sticker';
+  get diagnostics n = row_count;
+  if n = 1 then raise notice 'PASS H25 admin can manage departments, badges, perks and flags';
+  else raise notice 'FAIL H25 perk edit updated % rows', n; end if;
+exception when others then raise notice 'FAIL H25 admin management error: %', sqlerrm; end $$;
+do $$ begin
+  update public.profiles set is_active = true where id = '22222222-2222-2222-2222-222222222222';
+exception when others then raise notice 'FAIL H24 reactivate error: %', sqlerrm; end $$;
+reset role;
+select set_config('request.jwt.claims', json_build_object('sub', :'bob', 'role', 'authenticated')::text, false) \g /dev/null
+select set_config('request.jwt.claim.sub', :'bob', false) \g /dev/null
+set role authenticated;
+do $$ begin
+  perform public.set_featured_badge('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee');
+  if (select count(*) from public.posts) > 0 then raise notice 'PASS H24 reactivated user has access again';
+  else raise notice 'FAIL H24 reactivated user sees no posts'; end if;
+exception when others then raise notice 'FAIL H24 reactivated user error: %', sqlerrm; end $$;
+reset role;
+
+-- ---------- coverage: catches a new table that forgets these protections ----------
+select case when count(*) = 0 then 'PASS E22 logged-out visitors have no rights on any table'
+            else 'FAIL E22 logged-out visitors have rights on: ' || string_agg(relname, ', ') end
+  from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'p', 'v', 'm')
+   and has_table_privilege('anon', oid, 'select, insert, update, delete');
+select case when count(*) = 0 then 'PASS E23 every table refuses deactivated users'
+            else 'FAIL E23 no deactivation policy on: ' || string_agg(relname, ', ') end
+  from pg_class c where relnamespace = 'public'::regnamespace and relkind in ('r', 'p')
+   and not (relrowsecurity and exists (select 1 from pg_policy p where p.polrelid = c.oid and not p.polpermissive
+            and pg_get_expr(p.polqual, p.polrelid) like '%is_active_user%'));
+
 -- ---------- as ANON (no login, public key only) ----------
 select set_config('request.jwt.claims', '{"role":"anon"}', false) \g /dev/null
 select set_config('request.jwt.claim.sub', '', false) \g /dev/null
@@ -222,7 +397,27 @@ do $$ declare n int; begin
   select count(*) into n from public.profiles;
   if n = 0 then raise notice 'PASS E8 anonymous visitor cannot read profiles';
   else raise notice 'FAIL E8 anonymous visitor read % profiles', n; end if;
-end $$;
+exception when insufficient_privilege then raise notice 'PASS E8 anonymous visitor cannot read profiles'; end $$;
+do $$ declare n int; begin
+  select count(*) into n from public.posts;
+  if n = 0 then raise notice 'PASS E24 anonymous visitor cannot read posts';
+  else raise notice 'FAIL E24 anonymous visitor read % posts', n; end if;
+exception when insufficient_privilege then raise notice 'PASS E24 anonymous visitor cannot read posts'; end $$;
+do $$ declare n int; begin
+  insert into public.active_user_badges (id, badge_id, user_id, granted_at)
+    values (gen_random_uuid(), 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '11111111-1111-1111-1111-111111111111', now());
+  raise notice 'FAIL E25 anonymous visitor awarded a badge';
+exception when insufficient_privilege then raise notice 'PASS E25 anonymous visitor cannot award badges'; end $$;
+do $$ declare n int; begin
+  delete from public.active_user_badges;
+  get diagnostics n = row_count;
+  raise notice 'FAIL E26 anonymous visitor deleted % badges', n;
+exception when insufficient_privilege then raise notice 'PASS E26 anonymous visitor cannot delete badges'; end $$;
+do $$ declare n int; begin
+  select count(*) into n from storage.objects where bucket_id = 'post_images';
+  if n = 0 then raise notice 'PASS E27 anonymous visitor cannot list uploaded images';
+  else raise notice 'FAIL E27 anonymous visitor listed % uploaded images', n; end if;
+exception when insufficient_privilege then raise notice 'PASS E27 anonymous visitor cannot list uploaded images'; end $$;
 reset role;
 
 -- ---------- final state ----------

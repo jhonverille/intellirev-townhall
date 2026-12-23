@@ -95,6 +95,10 @@ begin
     raise exception 'Not authenticated';
   end if;
 
+  if not is_active_user() then
+    raise exception 'Your account has been deactivated';
+  end if;
+
   if not exists (select 1 from profiles where id = v_actor and role = 'admin') then
     raise exception 'Only admins can grant badges';
   end if;
@@ -206,12 +210,26 @@ $$;
 ALTER FUNCTION "public"."increment_shares_count"("post_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."is_active_user"() RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select exists (
+    select 1 from profiles where id = auth.uid() and is_active is distinct from false
+  );
+$$;
+
+
+ALTER FUNCTION "public"."is_active_user"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."is_admin"() RETURNS boolean
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public'
     AS $$
   select exists (
-    select 1 from profiles where id = auth.uid() and role = 'admin'
+    select 1 from profiles
+    where id = auth.uid() and role = 'admin' and is_active is distinct from false
   );
 $$;
 
@@ -251,6 +269,10 @@ declare
 begin
   if v_seller is null then
     raise exception 'Not authenticated';
+  end if;
+
+  if not is_active_user() then
+    raise exception 'Your account has been deactivated';
   end if;
 
   if p_price < 0 then
@@ -490,6 +512,10 @@ begin
     raise exception 'Not authenticated';
   end if;
 
+  if not is_active_user() then
+    raise exception 'Your account has been deactivated';
+  end if;
+
   select seller_id, price, status, content_id, name
     into v_seller_id, v_price, v_status, v_content_id, v_name
     from marketplace_items where id = p_item_id for update;
@@ -569,6 +595,10 @@ begin
     raise exception 'Not authenticated';
   end if;
 
+  if not is_active_user() then
+    raise exception 'Your account has been deactivated';
+  end if;
+
   -- Price comes from the catalog, never from the caller.
   select price into v_price from internal_content where id = p_perk_id;
   if v_price is null then
@@ -617,6 +647,10 @@ begin
     raise exception 'Not authenticated';
   end if;
 
+  if not is_active_user() then
+    raise exception 'Your account has been deactivated';
+  end if;
+
   if not exists (select 1 from posts where id = p_post_id) then
     raise exception 'Post not found';
   end if;
@@ -656,6 +690,10 @@ begin
     raise exception 'Not authenticated';
   end if;
 
+  if not is_active_user() then
+    raise exception 'Your account has been deactivated';
+  end if;
+
   if not exists (select 1 from profiles where id = v_actor and role = 'admin') then
     raise exception 'Only admins can revoke badges';
   end if;
@@ -688,6 +726,10 @@ declare
 begin
   if v_user is null then
     raise exception 'Not authenticated';
+  end if;
+
+  if not is_active_user() then
+    raise exception 'Your account has been deactivated';
   end if;
 
   -- null clears the featured badge; the BEFORE UPDATE trigger validates the non-null case.
@@ -777,6 +819,10 @@ declare
 begin
   if v_sender is null then
     raise exception 'Not authenticated';
+  end if;
+
+  if not is_active_user() then
+    raise exception 'Your account has been deactivated';
   end if;
 
   if v_sender = p_recipient_id then
@@ -928,19 +974,77 @@ $$;
 ALTER FUNCTION "storage"."can_insert_object"("bucketid" "text", "name" "text", "owner" "uuid", "metadata" "jsonb") OWNER TO "supabase_storage_admin";
 
 
+CREATE OR REPLACE FUNCTION "storage"."delete_lifecycle_objects"("object_ids" "uuid"[]) RETURNS TABLE("id" "uuid", "is_delete_marker" boolean, "metadata" "jsonb")
+    LANGUAGE "plpgsql"
+    AS $$
+DECLARE
+    object_id uuid;
+    deleted_row storage.objects%ROWTYPE;
+    deleted_ids uuid[];
+    deleted_markers boolean[];
+    deleted_metadata jsonb[];
+    bulk_deleted boolean := false;
+BEGIN
+    -- Surface pre-existing deferred violations instead of treating them as blocked rows.
+    SET CONSTRAINTS ALL IMMEDIATE;
+    PERFORM set_config('storage.allow_delete_query', 'true', true);
+
+    -- One subxact keeps the subxid cache from overflowing; rows return only once it commits.
+    BEGIN
+        WITH deleted AS (
+            DELETE FROM storage.objects AS object_row
+              WHERE object_row.id = ANY(object_ids) AND object_row.archived_at IS NOT NULL
+              RETURNING object_row.id, object_row.is_delete_marker, object_row.metadata
+        )
+        SELECT array_agg(deleted.id), array_agg(deleted.is_delete_marker), array_agg(deleted.metadata)
+          INTO deleted_ids, deleted_markers, deleted_metadata
+          FROM deleted;
+        bulk_deleted := true;
+    EXCEPTION
+        WHEN OTHERS THEN
+            -- User triggers may use insufficient_privilege to block a row.
+            IF SQLSTATE <> '42501' AND left(SQLSTATE, 2) IN ('08', '40', '42', '53', '55', '57', '58', 'XX') THEN
+                RAISE;
+            END IF;
+    END;
+    IF bulk_deleted THEN
+        RETURN QUERY SELECT * FROM unnest(deleted_ids, deleted_markers, deleted_metadata);
+        RETURN;
+    END IF;
+
+    FOREACH object_id IN ARRAY object_ids LOOP
+        BEGIN
+            DELETE FROM storage.objects AS object_row
+              WHERE object_row.id = object_id AND object_row.archived_at IS NOT NULL
+              RETURNING object_row.* INTO deleted_row;
+            IF FOUND THEN
+                id := deleted_row.id;
+                is_delete_marker := deleted_row.is_delete_marker;
+                metadata := deleted_row.metadata;
+                RETURN NEXT;
+            END IF;
+        EXCEPTION
+            WHEN OTHERS THEN
+                IF SQLSTATE <> '42501' AND left(SQLSTATE, 2) IN ('08', '40', '42', '53', '55', '57', '58', 'XX') THEN
+                    RAISE;
+                END IF;
+        END;
+    END LOOP;
+END;
+$$;
+
+
+ALTER FUNCTION "storage"."delete_lifecycle_objects"("object_ids" "uuid"[]) OWNER TO "supabase_storage_admin";
+
+
 CREATE OR REPLACE FUNCTION "storage"."enforce_bucket_lifecycle_service_role"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'pg_catalog'
     AS $$
 BEGIN
-  IF current_user::text IS DISTINCT FROM TG_ARGV[0]
-     AND (
-       OLD.lifecycle_configuration IS DISTINCT FROM NEW.lifecycle_configuration
-       OR OLD.lifecycle_configuration_generation IS DISTINCT FROM NEW.lifecycle_configuration_generation
-     ) THEN
-    -- AFTER runs only after caller RLS has accepted the proposed row. The API
-    -- recognizes this specific error after rolling back its permission probe;
-    -- direct non-service writes still fail and cannot persist the change.
+  IF current_user::text IS DISTINCT FROM TG_ARGV[0] THEN
+    -- Keep this check AFTER caller RLS accepts the proposed row. The API
+    -- recognizes this exact signal after rolling back its permission probe.
     RAISE EXCEPTION 'bucket control columns may only be changed by the configured storage service role'
       USING ERRCODE = 'PST01',
             SCHEMA = TG_TABLE_SCHEMA,
@@ -971,20 +1075,32 @@ $$;
 ALTER FUNCTION "storage"."enforce_bucket_name_length"() OWNER TO "supabase_storage_admin";
 
 
-CREATE OR REPLACE FUNCTION "storage"."extension"("name" "text") RETURNS "text"
-    LANGUAGE "plpgsql" IMMUTABLE
+CREATE OR REPLACE FUNCTION "storage"."enforce_versioning_status_transition"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
     AS $$
-DECLARE
-    _parts text[];
-    _filename text;
 BEGIN
-    -- Split on "/" to get path segments
-    SELECT string_to_array(name, '/') INTO _parts;
-    -- Get the last path segment (the actual filename)
-    SELECT _parts[array_length(_parts, 1)] INTO _filename;
-    -- Extract extension: reverse, split on '.', then reverse again
-    RETURN reverse(split_part(reverse(_filename), '.', 1));
-END
+    IF NEW.versioning_status = OLD.versioning_status THEN
+        RETURN NEW;
+    END IF;
+
+    IF NEW.versioning_status = 'DISABLED' OR
+       (OLD.versioning_status = 'DISABLED' AND NEW.versioning_status = 'SUSPENDED') THEN
+        RAISE EXCEPTION 'Cannot transition bucket versioning status from % to %',
+            OLD.versioning_status, NEW.versioning_status;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION "storage"."enforce_versioning_status_transition"() OWNER TO "supabase_storage_admin";
+
+
+CREATE OR REPLACE FUNCTION "storage"."extension"("name" "text") RETURNS "text"
+    LANGUAGE "sql" IMMUTABLE PARALLEL SAFE
+    AS $$
+    SELECT reverse(split_part(reverse((string_to_array(name, '/'))[array_length(string_to_array(name, '/'), 1)]), '.', 1))
 $$;
 
 
@@ -992,14 +1108,9 @@ ALTER FUNCTION "storage"."extension"("name" "text") OWNER TO "supabase_storage_a
 
 
 CREATE OR REPLACE FUNCTION "storage"."filename"("name" "text") RETURNS "text"
-    LANGUAGE "plpgsql" IMMUTABLE
+    LANGUAGE "sql" IMMUTABLE PARALLEL SAFE
     AS $$
-DECLARE
-    _parts text[];
-BEGIN
-    SELECT string_to_array(name, '/') INTO _parts;
-    RETURN _parts[array_length(_parts, 1)];
-END
+    SELECT (string_to_array(name, '/'))[array_length(string_to_array(name, '/'), 1)]
 $$;
 
 
@@ -1007,16 +1118,9 @@ ALTER FUNCTION "storage"."filename"("name" "text") OWNER TO "supabase_storage_ad
 
 
 CREATE OR REPLACE FUNCTION "storage"."foldername"("name" "text") RETURNS "text"[]
-    LANGUAGE "plpgsql" IMMUTABLE
+    LANGUAGE "sql" IMMUTABLE PARALLEL SAFE
     AS $$
-DECLARE
-    _parts text[];
-BEGIN
-    -- Split on "/" to get path segments
-    SELECT string_to_array(name, '/') INTO _parts;
-    -- Return everything except the last segment
-    RETURN _parts[1 : array_length(_parts,1) - 1];
-END
+    SELECT (string_to_array(name, '/'))[1 : array_length(string_to_array(name, '/'), 1) - 1]
 $$;
 
 
@@ -1777,6 +1881,34 @@ $$;
 ALTER FUNCTION "storage"."operation"() OWNER TO "supabase_storage_admin";
 
 
+CREATE OR REPLACE FUNCTION "storage"."protect_active_lifecycle_states"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'pg_catalog'
+    AS $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM storage.bucket_lifecycle_states
+        WHERE bucket_id = OLD.id
+          AND NOT (
+              continuation IS NULL
+              OR (continuation @> '{"continuationVersion": 1}' AND continuation #> '{batch,inFlight}' IS NULL)
+          )
+    ) THEN
+        RAISE EXCEPTION 'update or delete on table "buckets" violates foreign key constraint "bucket_lifecycle_states_bucket_id_fkey" on table "bucket_lifecycle_states"'
+            USING ERRCODE = 'foreign_key_violation',
+                  DETAIL = format('Key (id)=(%s) is still referenced from table "bucket_lifecycle_states".', OLD.id),
+                  SCHEMA = 'storage',
+                  TABLE = 'bucket_lifecycle_states',
+                  CONSTRAINT = 'bucket_lifecycle_states_bucket_id_fkey';
+    END IF;
+    RETURN OLD;
+END;
+$$;
+
+
+ALTER FUNCTION "storage"."protect_active_lifecycle_states"() OWNER TO "supabase_storage_admin";
+
+
 CREATE OR REPLACE FUNCTION "storage"."protect_bucket_control_columns"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'pg_catalog'
@@ -1850,6 +1982,79 @@ $$;
 
 
 ALTER FUNCTION "storage"."protect_delete"() OWNER TO "supabase_storage_admin";
+
+
+CREATE OR REPLACE FUNCTION "storage"."reconcile_lifecycle_state"("target_bucket_id" "text", "policy_changed" boolean) RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'pg_catalog'
+    AS $$
+DECLARE
+    bucket storage.buckets%ROWTYPE;
+    active boolean;
+    idle boolean;
+    state_generation uuid;
+BEGIN
+    SELECT * INTO bucket FROM storage.buckets WHERE id = target_bucket_id FOR NO KEY UPDATE;
+    IF NOT FOUND THEN
+        RETURN;
+    END IF;
+
+    SELECT continuation IS NULL OR (
+               continuation @> '{"continuationVersion": 1}'
+               AND continuation #> '{batch,inFlight}' IS NULL
+           ), generation
+    INTO idle, state_generation
+    FROM storage.bucket_lifecycle_states
+    WHERE bucket_id = target_bucket_id
+    FOR UPDATE;
+
+    IF bucket.lifecycle_configuration IS NULL THEN
+        DELETE FROM storage.bucket_lifecycle_states
+        WHERE bucket_id = target_bucket_id
+          AND idle IS TRUE;
+
+        UPDATE storage.bucket_lifecycle_states
+        SET next_run_at = clock_timestamp(), updated_at = clock_timestamp()
+        WHERE bucket_id = target_bucket_id
+          AND idle IS NOT TRUE;
+        RETURN;
+    END IF;
+
+    active := bucket.versioning_status <> 'DISABLED'
+        AND bucket.lifecycle_configuration @> '{"rules":[{"status":"Enabled"}]}'::jsonb;
+
+    -- The state row records the generation it was reconciled with so callers need not detect
+    -- policy changes. Rows without a recorded generation keep their work.
+    policy_changed := policy_changed OR (
+        state_generation IS NOT NULL AND state_generation <> bucket.lifecycle_configuration_generation
+    );
+
+    INSERT INTO storage.bucket_lifecycle_states AS state (bucket_id, generation, next_run_at)
+    VALUES (bucket.id, bucket.lifecycle_configuration_generation, CASE WHEN active THEN clock_timestamp() END)
+    ON CONFLICT (bucket_id) DO UPDATE
+    SET next_run_at = CASE
+            WHEN policy_changed THEN
+                CASE WHEN active OR idle IS NOT TRUE THEN clock_timestamp() END
+            ELSE EXCLUDED.next_run_at
+        END,
+        generation = EXCLUDED.generation,
+        claim_id = CASE WHEN policy_changed AND idle IS TRUE
+                        THEN NULL ELSE state.claim_id END,
+        claim_until = CASE WHEN policy_changed AND idle IS TRUE
+                           THEN NULL ELSE state.claim_until END,
+        continuation = CASE WHEN policy_changed AND idle IS TRUE
+                            THEN NULL ELSE state.continuation END,
+        failure_count = CASE WHEN policy_changed AND idle IS TRUE
+                             THEN 0 ELSE state.failure_count END,
+        last_error = CASE WHEN policy_changed AND idle IS TRUE
+                          THEN NULL ELSE state.last_error END,
+        updated_at = clock_timestamp()
+    WHERE policy_changed OR (state.next_run_at IS NULL AND EXCLUDED.next_run_at IS NOT NULL);
+END;
+$$;
+
+
+ALTER FUNCTION "storage"."reconcile_lifecycle_state"("target_bucket_id" "text", "policy_changed" boolean) OWNER TO "supabase_storage_admin";
 
 
 CREATE OR REPLACE FUNCTION "storage"."search"("prefix" "text", "bucketname" "text", "limits" integer DEFAULT 100, "levels" integer DEFAULT 1, "offsets" integer DEFAULT 0, "search" "text" DEFAULT ''::"text", "sortcolumn" "text" DEFAULT 'name'::"text", "sortorder" "text" DEFAULT 'asc'::"text", "noncurrent_versions" "text" DEFAULT 'exclude'::"text", "delete_markers" "text" DEFAULT 'exclude'::"text") RETURNS TABLE("name" "text", "id" "uuid", "updated_at" timestamp with time zone, "created_at" timestamp with time zone, "last_accessed_at" timestamp with time zone, "metadata" "jsonb", "version" "text", "archived_at" timestamp with time zone, "is_delete_marker" boolean, "is_versioned" boolean)
@@ -2658,6 +2863,24 @@ $$;
 
 ALTER FUNCTION "storage"."update_updated_at_column"() OWNER TO "supabase_storage_admin";
 
+
+CREATE OR REPLACE FUNCTION "storage"."wake_lifecycle_state"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'pg_catalog'
+    AS $$
+BEGIN
+    IF TG_OP = 'INSERT' AND NEW.lifecycle_configuration IS NULL THEN
+        RETURN NEW;
+    END IF;
+
+    PERFORM storage.reconcile_lifecycle_state(NEW.id, false);
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION "storage"."wake_lifecycle_state"() OWNER TO "supabase_storage_admin";
+
 SET default_tablespace = '';
 
 SET default_table_access_method = "heap";
@@ -2678,7 +2901,7 @@ CREATE TABLE IF NOT EXISTS "public"."user_badges" (
 ALTER TABLE "public"."user_badges" OWNER TO "postgres";
 
 
-CREATE OR REPLACE VIEW "public"."active_user_badges" AS
+CREATE OR REPLACE VIEW "public"."active_user_badges" WITH ("security_invoker"='true') AS
  SELECT "id",
     "badge_id",
     "user_id",
@@ -2967,6 +3190,30 @@ CREATE TABLE IF NOT EXISTS "public"."user_inventory" (
 ALTER TABLE "public"."user_inventory" OWNER TO "postgres";
 
 
+CREATE TABLE IF NOT EXISTS "storage"."bucket_lifecycle_states" (
+    "bucket_id" "text" NOT NULL,
+    "generation" "uuid",
+    "next_run_at" timestamp with time zone,
+    "claim_id" "uuid",
+    "claim_until" timestamp with time zone,
+    "continuation" "jsonb",
+    "last_started_at" timestamp with time zone,
+    "last_completed_at" timestamp with time zone,
+    "last_success_at" timestamp with time zone,
+    "last_result" "jsonb",
+    "failure_count" integer DEFAULT 0 NOT NULL,
+    "last_error" "jsonb",
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "bucket_lifecycle_continuation_object_check" CHECK ((("continuation" IS NULL) OR ("jsonb_typeof"("continuation") = 'object'::"text"))),
+    CONSTRAINT "bucket_lifecycle_failure_count_check" CHECK (("failure_count" >= 0)),
+    CONSTRAINT "bucket_lifecycle_last_result_object_check" CHECK ((("last_result" IS NULL) OR ("jsonb_typeof"("last_result") = 'object'::"text"))),
+    CONSTRAINT "bucket_lifecycle_recovery_due_check" CHECK ((("next_run_at" IS NOT NULL) OR (NOT "jsonb_path_exists"(COALESCE("continuation", '{}'::"jsonb"), '$."batch"."inFlight"'::"jsonpath"))))
+);
+
+
+ALTER TABLE "storage"."bucket_lifecycle_states" OWNER TO "supabase_storage_admin";
+
+
 CREATE TABLE IF NOT EXISTS "storage"."buckets" (
     "id" "text" NOT NULL,
     "name" "text" NOT NULL,
@@ -2989,7 +3236,6 @@ CASE
     ELSE false
 END))),
     CONSTRAINT "buckets_lifecycle_configuration_standard_only_check" CHECK ((("type" = 'STANDARD'::"storage"."buckettype") OR (("lifecycle_configuration" IS NULL) AND ("lifecycle_configuration_generation" IS NULL)))),
-    CONSTRAINT "buckets_versioning_dark_check" CHECK (("versioning_status" = 'DISABLED'::"text")),
     CONSTRAINT "buckets_versioning_standard_only_check" CHECK ((("type" = 'STANDARD'::"storage"."buckettype") OR ("versioning_status" = 'DISABLED'::"text"))),
     CONSTRAINT "buckets_versioning_status_check" CHECK (("versioning_status" = ANY (ARRAY['DISABLED'::"text", 'ENABLED'::"text", 'SUSPENDED'::"text"])))
 );
@@ -3025,6 +3271,18 @@ CREATE TABLE IF NOT EXISTS "storage"."buckets_vectors" (
 
 
 ALTER TABLE "storage"."buckets_vectors" OWNER TO "supabase_storage_admin";
+
+
+CREATE TABLE IF NOT EXISTS "storage"."lifecycle_abandoned_artifacts" (
+    "bucket_id" "text" NOT NULL,
+    "key" "text" NOT NULL,
+    "name" "text" NOT NULL,
+    "version" "text",
+    "attempted_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "storage"."lifecycle_abandoned_artifacts" OWNER TO "supabase_storage_admin";
 
 
 CREATE TABLE IF NOT EXISTS "storage"."migrations" (
@@ -3269,6 +3527,11 @@ ALTER TABLE ONLY "public"."user_inventory"
 
 
 
+ALTER TABLE ONLY "storage"."bucket_lifecycle_states"
+    ADD CONSTRAINT "bucket_lifecycle_states_pkey" PRIMARY KEY ("bucket_id");
+
+
+
 ALTER TABLE ONLY "storage"."buckets_analytics"
     ADD CONSTRAINT "buckets_analytics_pkey" PRIMARY KEY ("id");
 
@@ -3281,6 +3544,11 @@ ALTER TABLE ONLY "storage"."buckets"
 
 ALTER TABLE ONLY "storage"."buckets_vectors"
     ADD CONSTRAINT "buckets_vectors_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "storage"."lifecycle_abandoned_artifacts"
+    ADD CONSTRAINT "lifecycle_abandoned_artifacts_pkey" PRIMARY KEY ("bucket_id", "key");
 
 
 
@@ -3386,11 +3654,19 @@ CREATE UNIQUE INDEX "bname" ON "storage"."buckets" USING "btree" ("name");
 
 
 
+CREATE INDEX "bucket_lifecycle_states_due_idx" ON "storage"."bucket_lifecycle_states" USING "btree" ("next_run_at", "bucket_id") WHERE ("next_run_at" IS NOT NULL);
+
+
+
 CREATE UNIQUE INDEX "buckets_analytics_unique_name_idx" ON "storage"."buckets_analytics" USING "btree" ("name") WHERE ("deleted_at" IS NULL);
 
 
 
 CREATE INDEX "idx_multipart_uploads_list" ON "storage"."s3_multipart_uploads" USING "btree" ("bucket_id", "key", "created_at");
+
+
+
+CREATE INDEX "idx_multipart_uploads_parts_upload_part" ON "storage"."s3_multipart_uploads_parts" USING "btree" ("upload_id", "part_number");
 
 
 
@@ -3414,7 +3690,19 @@ CREATE UNIQUE INDEX "idx_objects_null_version" ON "storage"."objects" USING "btr
 
 
 
+CREATE INDEX "lifecycle_abandoned_artifacts_attempted_at_idx" ON "storage"."lifecycle_abandoned_artifacts" USING "btree" ("attempted_at");
+
+
+
 CREATE INDEX "name_prefix_search" ON "storage"."objects" USING "btree" ("name" "text_pattern_ops");
+
+
+
+CREATE INDEX "objects_archived_due_idx" ON "storage"."objects" USING "btree" ("bucket_id", "archived_at", "name" COLLATE "C") INCLUDE ("id", "version", "is_delete_marker") WHERE ("archived_at" IS NOT NULL);
+
+
+
+CREATE UNIQUE INDEX "objects_archived_order_uq" ON "storage"."objects" USING "btree" ("bucket_id", "name" COLLATE "C", "archived_at") WHERE ("archived_at" IS NOT NULL);
 
 
 
@@ -3482,6 +3770,14 @@ CREATE OR REPLACE TRIGGER "enforce_bucket_name_length_trigger" BEFORE INSERT OR 
 
 
 
+CREATE OR REPLACE TRIGGER "enforce_versioning_status_transition" BEFORE UPDATE OF "versioning_status" ON "storage"."buckets" FOR EACH ROW EXECUTE FUNCTION "storage"."enforce_versioning_status_transition"();
+
+
+
+CREATE OR REPLACE TRIGGER "protect_active_lifecycle_states" BEFORE DELETE ON "storage"."buckets" FOR EACH ROW EXECUTE FUNCTION "storage"."protect_active_lifecycle_states"();
+
+
+
 CREATE OR REPLACE TRIGGER "protect_bucket_control_insert" BEFORE INSERT ON "storage"."buckets" FOR EACH ROW EXECUTE FUNCTION "storage"."protect_bucket_control_columns"('service_role');
 
 
@@ -3503,6 +3799,14 @@ CREATE OR REPLACE TRIGGER "protect_objects_delete" BEFORE DELETE ON "storage"."o
 
 
 CREATE OR REPLACE TRIGGER "update_objects_updated_at" BEFORE UPDATE ON "storage"."objects" FOR EACH ROW EXECUTE FUNCTION "storage"."update_updated_at_column"();
+
+
+
+CREATE OR REPLACE TRIGGER "wake_lifecycle_on_policy_write" AFTER INSERT OR UPDATE OF "lifecycle_configuration_generation" ON "storage"."buckets" FOR EACH ROW EXECUTE FUNCTION "storage"."wake_lifecycle_state"();
+
+
+
+CREATE OR REPLACE TRIGGER "wake_lifecycle_on_versioning_enable" AFTER UPDATE OF "versioning_status" ON "storage"."buckets" FOR EACH ROW WHEN (("new"."lifecycle_configuration" IS NOT NULL)) EXECUTE FUNCTION "storage"."wake_lifecycle_state"();
 
 
 
@@ -3701,6 +4005,11 @@ ALTER TABLE ONLY "public"."user_inventory"
 
 
 
+ALTER TABLE ONLY "storage"."bucket_lifecycle_states"
+    ADD CONSTRAINT "bucket_lifecycle_states_bucket_id_fkey" FOREIGN KEY ("bucket_id") REFERENCES "storage"."buckets"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "storage"."objects"
     ADD CONSTRAINT "objects_bucketId_fkey" FOREIGN KEY ("bucket_id") REFERENCES "storage"."buckets"("id");
 
@@ -3744,9 +4053,7 @@ CREATE POLICY "Admins can manage internal content" ON "public"."internal_content
 
 
 
-CREATE POLICY "Admins can update any profile" ON "public"."profiles" FOR UPDATE USING ((( SELECT "profiles_1"."role"
-   FROM "public"."profiles" "profiles_1"
-  WHERE ("profiles_1"."id" = "auth"."uid"())) = 'admin'::"public"."user_role"));
+CREATE POLICY "Admins can update any profile" ON "public"."profiles" FOR UPDATE USING ("public"."is_admin"());
 
 
 
@@ -3760,27 +4067,27 @@ CREATE POLICY "Anyone can view active departments" ON "public"."departments" FOR
 
 
 
-CREATE POLICY "Anyone can view available marketplace items" ON "public"."marketplace_items" FOR SELECT USING (("status" = 'available'::"public"."marketplace_status"));
+CREATE POLICY "Anyone can view available marketplace items" ON "public"."marketplace_items" FOR SELECT TO "authenticated" USING (("status" = 'available'::"public"."marketplace_status"));
 
 
 
-CREATE POLICY "Anyone can view badge grants" ON "public"."user_badges" FOR SELECT USING (true);
+CREATE POLICY "Anyone can view badge grants" ON "public"."user_badges" FOR SELECT TO "authenticated" USING (true);
 
 
 
-CREATE POLICY "Anyone can view badges" ON "public"."badges" FOR SELECT USING (true);
+CREATE POLICY "Anyone can view badges" ON "public"."badges" FOR SELECT TO "authenticated" USING (true);
 
 
 
-CREATE POLICY "Anyone can view comments" ON "public"."post_comments" FOR SELECT USING (true);
+CREATE POLICY "Anyone can view comments" ON "public"."post_comments" FOR SELECT TO "authenticated" USING (true);
 
 
 
-CREATE POLICY "Anyone can view internal content" ON "public"."internal_content" FOR SELECT USING (true);
+CREATE POLICY "Anyone can view internal content" ON "public"."internal_content" FOR SELECT TO "authenticated" USING (true);
 
 
 
-CREATE POLICY "Anyone can view likes" ON "public"."post_likes" FOR SELECT USING (true);
+CREATE POLICY "Anyone can view likes" ON "public"."post_likes" FOR SELECT TO "authenticated" USING (true);
 
 
 
@@ -3792,15 +4099,95 @@ CREATE POLICY "Anyone can view platform features" ON "public"."platform_features
 
 
 
-CREATE POLICY "Anyone can view post reactions" ON "public"."post_reactions" FOR SELECT USING (true);
+CREATE POLICY "Anyone can view post reactions" ON "public"."post_reactions" FOR SELECT TO "authenticated" USING (true);
 
 
 
-CREATE POLICY "Anyone can view posts" ON "public"."posts" FOR SELECT USING (true);
+CREATE POLICY "Anyone can view posts" ON "public"."posts" FOR SELECT TO "authenticated" USING (true);
 
 
 
-CREATE POLICY "Anyone can view share counts" ON "public"."post_shares" FOR SELECT USING (true);
+CREATE POLICY "Anyone can view share counts" ON "public"."post_shares" FOR SELECT TO "authenticated" USING (true);
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."badges" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."comment_likes" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."connections" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."department_members" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."departments" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."internal_content" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."ledger" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."marketplace_items" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."notifications" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."platform_features" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."post_comments" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."post_likes" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."post_reactions" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."post_saves" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."post_shares" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."posts" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."profiles" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."purchases" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."user_badges" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Deactivated users have no access" ON "public"."user_inventory" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
 
 
 
@@ -3816,11 +4203,11 @@ CREATE POLICY "Heads can remove members" ON "public"."department_members" FOR DE
 
 
 
-CREATE POLICY "Inventory is viewable by everyone" ON "public"."user_inventory" FOR SELECT USING (true);
+CREATE POLICY "Inventory is viewable by everyone" ON "public"."user_inventory" FOR SELECT TO "authenticated" USING (true);
 
 
 
-CREATE POLICY "Public can view comment likes" ON "public"."comment_likes" FOR SELECT USING (true);
+CREATE POLICY "Public can view comment likes" ON "public"."comment_likes" FOR SELECT TO "authenticated" USING (true);
 
 
 
@@ -3836,7 +4223,7 @@ CREATE POLICY "Users can add comments" ON "public"."post_comments" FOR INSERT WI
 
 
 
-CREATE POLICY "Users can create connection requests" ON "public"."connections" FOR INSERT WITH CHECK (("auth"."uid"() = "requester_id"));
+CREATE POLICY "Users can create connection requests" ON "public"."connections" FOR INSERT WITH CHECK ((("auth"."uid"() = "requester_id") AND ("status" = 'pending'::"text")));
 
 
 
@@ -3864,7 +4251,7 @@ CREATE POLICY "Users can like comments" ON "public"."comment_likes" FOR INSERT W
 
 
 
-CREATE POLICY "Users can manage their own likes" ON "public"."post_likes" USING (("auth"."uid"() = "user_id"));
+CREATE POLICY "Users can like posts" ON "public"."post_likes" FOR INSERT TO "authenticated" WITH CHECK (("auth"."uid"() = "user_id"));
 
 
 
@@ -3872,7 +4259,7 @@ CREATE POLICY "Users can remove their own reaction" ON "public"."post_reactions"
 
 
 
-CREATE POLICY "Users can request to join" ON "public"."department_members" FOR INSERT WITH CHECK ((("auth"."uid"() = "user_id") AND ("status" = 'pending'::"text")));
+CREATE POLICY "Users can request to join" ON "public"."department_members" FOR INSERT WITH CHECK ((("auth"."uid"() = "user_id") AND ("status" = 'pending'::"text") AND ("role" = 'member'::"text")));
 
 
 
@@ -3889,6 +4276,10 @@ CREATE POLICY "Users can toggle saves" ON "public"."post_saves" USING (("auth"."
 
 
 CREATE POLICY "Users can unlike comments" ON "public"."comment_likes" FOR DELETE USING (("auth"."uid"() = "user_id"));
+
+
+
+CREATE POLICY "Users can unlike posts" ON "public"."post_likes" FOR DELETE TO "authenticated" USING (("auth"."uid"() = "user_id"));
 
 
 
@@ -3996,7 +4387,11 @@ CREATE POLICY "Authenticated users can upload 1oj01fe_2" ON "storage"."objects" 
 
 
 
-CREATE POLICY "Public Access" ON "storage"."objects" FOR SELECT USING (("bucket_id" = 'post_images'::"text"));
+CREATE POLICY "Deactivated users have no access" ON "storage"."objects" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
+CREATE POLICY "Public Access" ON "storage"."objects" FOR SELECT TO "authenticated" USING (("bucket_id" = 'post_images'::"text"));
 
 
 
@@ -4016,6 +4411,9 @@ CREATE POLICY "Users can upload their own post images" ON "storage"."objects" FO
 
 
 
+ALTER TABLE "storage"."bucket_lifecycle_states" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "storage"."buckets" ENABLE ROW LEVEL SECURITY;
 
 
@@ -4023,6 +4421,9 @@ ALTER TABLE "storage"."buckets_analytics" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "storage"."buckets_vectors" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "storage"."lifecycle_abandoned_artifacts" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "storage"."migrations" ENABLE ROW LEVEL SECURITY;
@@ -4089,6 +4490,12 @@ GRANT ALL ON FUNCTION "public"."handle_share_count"() TO "service_role";
 GRANT ALL ON FUNCTION "public"."increment_shares_count"("post_id" "uuid") TO "anon";
 GRANT ALL ON FUNCTION "public"."increment_shares_count"("post_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."increment_shares_count"("post_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."is_active_user"() TO "anon";
+GRANT ALL ON FUNCTION "public"."is_active_user"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."is_active_user"() TO "service_role";
 
 
 
@@ -4218,158 +4625,177 @@ GRANT ALL ON FUNCTION "public"."validate_featured_badge"() TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."user_badges" TO "anon";
+REVOKE ALL ON FUNCTION "storage"."delete_lifecycle_objects"("object_ids" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "storage"."delete_lifecycle_objects"("object_ids" "uuid"[]) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "storage"."protect_active_lifecycle_states"() FROM PUBLIC;
+
+
+
+REVOKE ALL ON FUNCTION "storage"."reconcile_lifecycle_state"("target_bucket_id" "text", "policy_changed" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "storage"."reconcile_lifecycle_state"("target_bucket_id" "text", "policy_changed" boolean) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "storage"."wake_lifecycle_state"() FROM PUBLIC;
+
+
+
 GRANT ALL ON TABLE "public"."user_badges" TO "authenticated";
 GRANT ALL ON TABLE "public"."user_badges" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."active_user_badges" TO "anon";
-GRANT ALL ON TABLE "public"."active_user_badges" TO "authenticated";
 GRANT ALL ON TABLE "public"."active_user_badges" TO "service_role";
+GRANT SELECT ON TABLE "public"."active_user_badges" TO "authenticated";
 
 
 
-GRANT ALL ON TABLE "public"."badges" TO "anon";
 GRANT ALL ON TABLE "public"."badges" TO "authenticated";
 GRANT ALL ON TABLE "public"."badges" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."comment_likes" TO "anon";
 GRANT ALL ON TABLE "public"."comment_likes" TO "authenticated";
 GRANT ALL ON TABLE "public"."comment_likes" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."connections" TO "anon";
-GRANT ALL ON TABLE "public"."connections" TO "authenticated";
+GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."connections" TO "authenticated";
 GRANT ALL ON TABLE "public"."connections" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."department_members" TO "anon";
-GRANT ALL ON TABLE "public"."department_members" TO "authenticated";
+GRANT UPDATE("status") ON TABLE "public"."connections" TO "authenticated";
+
+
+
+GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."department_members" TO "authenticated";
 GRANT ALL ON TABLE "public"."department_members" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."departments" TO "anon";
+GRANT UPDATE("status") ON TABLE "public"."department_members" TO "authenticated";
+
+
+
+GRANT UPDATE("role") ON TABLE "public"."department_members" TO "authenticated";
+
+
+
 GRANT ALL ON TABLE "public"."departments" TO "authenticated";
 GRANT ALL ON TABLE "public"."departments" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."internal_content" TO "anon";
 GRANT ALL ON TABLE "public"."internal_content" TO "authenticated";
 GRANT ALL ON TABLE "public"."internal_content" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."ledger" TO "anon";
 GRANT ALL ON TABLE "public"."ledger" TO "authenticated";
 GRANT ALL ON TABLE "public"."ledger" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."marketplace_items" TO "anon";
 GRANT ALL ON TABLE "public"."marketplace_items" TO "authenticated";
 GRANT ALL ON TABLE "public"."marketplace_items" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."notifications" TO "anon";
 GRANT ALL ON TABLE "public"."notifications" TO "authenticated";
 GRANT ALL ON TABLE "public"."notifications" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."platform_features" TO "anon";
 GRANT ALL ON TABLE "public"."platform_features" TO "authenticated";
 GRANT ALL ON TABLE "public"."platform_features" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."post_comments" TO "anon";
 GRANT ALL ON TABLE "public"."post_comments" TO "authenticated";
 GRANT ALL ON TABLE "public"."post_comments" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."post_likes" TO "anon";
 GRANT ALL ON TABLE "public"."post_likes" TO "authenticated";
 GRANT ALL ON TABLE "public"."post_likes" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."post_reactions" TO "anon";
 GRANT ALL ON TABLE "public"."post_reactions" TO "authenticated";
 GRANT ALL ON TABLE "public"."post_reactions" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."post_saves" TO "anon";
 GRANT ALL ON TABLE "public"."post_saves" TO "authenticated";
 GRANT ALL ON TABLE "public"."post_saves" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."post_shares" TO "anon";
 GRANT ALL ON TABLE "public"."post_shares" TO "authenticated";
 GRANT ALL ON TABLE "public"."post_shares" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."posts" TO "anon";
 GRANT ALL ON TABLE "public"."posts" TO "authenticated";
 GRANT ALL ON TABLE "public"."posts" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."profiles" TO "anon";
 GRANT ALL ON TABLE "public"."profiles" TO "authenticated";
 GRANT ALL ON TABLE "public"."profiles" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."purchases" TO "anon";
 GRANT ALL ON TABLE "public"."purchases" TO "authenticated";
 GRANT ALL ON TABLE "public"."purchases" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."user_inventory" TO "anon";
 GRANT ALL ON TABLE "public"."user_inventory" TO "authenticated";
 GRANT ALL ON TABLE "public"."user_inventory" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "storage"."bucket_lifecycle_states" TO "service_role";
+GRANT SELECT ON TABLE "storage"."bucket_lifecycle_states" TO "postgres";
 
 
 
 REVOKE ALL ON TABLE "storage"."buckets" FROM "supabase_storage_admin";
 GRANT ALL ON TABLE "storage"."buckets" TO "supabase_storage_admin" WITH GRANT OPTION;
 GRANT ALL ON TABLE "storage"."buckets" TO "service_role";
-GRANT ALL ON TABLE "storage"."buckets" TO "authenticated";
-GRANT ALL ON TABLE "storage"."buckets" TO "anon";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "storage"."buckets" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "storage"."buckets" TO "anon";
 GRANT ALL ON TABLE "storage"."buckets" TO "postgres" WITH GRANT OPTION;
 
 
 
 GRANT ALL ON TABLE "storage"."buckets_analytics" TO "service_role";
-GRANT ALL ON TABLE "storage"."buckets_analytics" TO "authenticated";
-GRANT ALL ON TABLE "storage"."buckets_analytics" TO "anon";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "storage"."buckets_analytics" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "storage"."buckets_analytics" TO "anon";
 
 
 
 GRANT SELECT ON TABLE "storage"."buckets_vectors" TO "service_role";
-GRANT SELECT ON TABLE "storage"."buckets_vectors" TO "authenticated";
 GRANT SELECT ON TABLE "storage"."buckets_vectors" TO "anon";
+GRANT SELECT ON TABLE "storage"."buckets_vectors" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "storage"."lifecycle_abandoned_artifacts" TO "service_role";
+GRANT SELECT ON TABLE "storage"."lifecycle_abandoned_artifacts" TO "postgres";
 
 
 
 REVOKE ALL ON TABLE "storage"."objects" FROM "supabase_storage_admin";
 GRANT ALL ON TABLE "storage"."objects" TO "supabase_storage_admin" WITH GRANT OPTION;
 GRANT ALL ON TABLE "storage"."objects" TO "service_role";
-GRANT ALL ON TABLE "storage"."objects" TO "authenticated";
-GRANT ALL ON TABLE "storage"."objects" TO "anon";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "storage"."objects" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "storage"."objects" TO "anon";
 GRANT ALL ON TABLE "storage"."objects" TO "postgres" WITH GRANT OPTION;
 
 
@@ -4387,8 +4813,8 @@ GRANT SELECT ON TABLE "storage"."s3_multipart_uploads_parts" TO "anon";
 
 
 GRANT SELECT ON TABLE "storage"."vector_indexes" TO "service_role";
-GRANT SELECT ON TABLE "storage"."vector_indexes" TO "authenticated";
 GRANT SELECT ON TABLE "storage"."vector_indexes" TO "anon";
+GRANT SELECT ON TABLE "storage"."vector_indexes" TO "authenticated";
 
 
 
@@ -4413,7 +4839,6 @@ ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON FUN
 
 
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON TABLES TO "postgres";
-ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON TABLES TO "anon";
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON TABLES TO "authenticated";
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON TABLES TO "service_role";
 

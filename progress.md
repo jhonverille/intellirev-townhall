@@ -1,4 +1,23 @@
 ## Current Task
+Close the database access holes found in the 2026-12-23 review (user picked "Security fixes", then asked Claude to apply it to live).
+
+## Plan
+1. Migration 20261223120000_close_access_holes.sql — APPLIED to live 2026-12-23
+2. Exploit replays added to supabase/tests/security.sql; test-db.mjs applies migrations newer than SNAPSHOT_VERSION — done
+3. Pushed with `npx supabase db push --remote` after a dry run and a 54/54 test run on the live schema — done
+4. schema.sql re-dumped, SNAPSHOT_VERSION set to 20261223120000, committed — done
+5. Log in once as an employee and once as an admin to check the app — pending (user)
+
+Not covered by the migration (from the same review): sign-up is open to any email domain; signed-in users can read perk links without buying; department transfer and head assignment fail; stale or empty balance on user edit; double charge on simultaneous purchases; migrations cannot rebuild an empty database; Next.js 15.5.27 should go to 15.5.31.
+
+## Last Verified State (2026-12-23)
+`npm run test:db` 54/54 with the migration, on a throwaway copy of the live schema, and again on the refreshed snapshot. Without it, 17 checks fail. Applying it twice is fine. Lint clean apart from one old warning, build ok, Playwright 5/5. On live: logged-out reads and badge writes are refused, all 20 tables and storage carry the deactivation rule. Logged-in screens not checked on live.
+
+---
+
+# Earlier work (2026-10-06)
+
+## Task
 UI/design overhaul: "more modern, clean, professional, smooth" (requested 2026-10-06). Working on main (deploy on hold; app not deployed anywhere).
 
 ## Plan
