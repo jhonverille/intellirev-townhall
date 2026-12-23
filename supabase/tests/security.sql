@@ -12,6 +12,7 @@
 \set bob   '22222222-2222-2222-2222-222222222222'
 \set admin '33333333-3333-3333-3333-333333333333'
 \set evil  '44444444-4444-4444-4444-444444444444'
+\set newbie '55555555-5555-5555-5555-555555555555'
 
 BEGIN;
 
@@ -21,6 +22,7 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (:'bob',   'bob@test',   '{"full_name":"Bob"}'),
   (:'admin', 'admin@test', '{"full_name":"Admin"}');
 update public.profiles set role = 'admin' where id = :'admin';
+update public.profiles set is_active = true; -- new accounts start inactive (see E28)
 
 insert into storage.buckets (id, name, public) values
   ('avatars','avatars',true), ('post_images','post_images',true) on conflict do nothing;
@@ -41,6 +43,7 @@ insert into auth.users (id, email, raw_user_meta_data) values (:'evil', 'evil@te
 select case when role = 'employee' then 'PASS E4 signup with role=admin metadata -> employee'
             else 'FAIL E4 signup with role=admin metadata -> ' || role end
   from public.profiles where id = :'evil';
+update public.profiles set is_active = true where id = :'evil';
 
 -- ---------- as BOB: create own avatar first ----------
 select set_config('request.jwt.claims', json_build_object('sub', :'bob', 'role', 'authenticated')::text, false) \g /dev/null
@@ -388,6 +391,91 @@ select case when count(*) = 0 then 'PASS E23 every table refuses deactivated use
   from pg_class c where relnamespace = 'public'::regnamespace and relkind in ('r', 'p')
    and not (relrowsecurity and exists (select 1 from pg_policy p where p.polrelid = c.oid and not p.polpermissive
             and pg_get_expr(p.polqual, p.polrelid) like '%is_active_user%'));
+
+-- ---------- new accounts wait for an admin ----------
+insert into auth.users (id, email, raw_user_meta_data) values (:'newbie', 'newbie@test', '{"full_name":"Newbie","is_active":true}');
+select set_config('request.jwt.claims', json_build_object('sub', :'newbie', 'role', 'authenticated')::text, false) \g /dev/null
+select set_config('request.jwt.claim.sub', :'newbie', false) \g /dev/null
+set role authenticated;
+do $$ declare n int; begin
+  select (select count(*) from public.posts) + (select count(*) from public.profiles) + (select count(*) from public.internal_content) into n;
+  if n = 0 then raise notice 'PASS E28 new account sees nothing before an admin activates it';
+  else raise notice 'FAIL E28 new account read % rows straight after signing up', n; end if;
+end $$;
+do $$ begin
+  update public.profiles set is_active = true where id = auth.uid();
+exception when others then null; end $$;
+reset role;
+select case when is_active = false then 'PASS E29 new account cannot activate itself'
+            else 'FAIL E29 new account is active without an admin' end
+  from public.profiles where id = :'newbie';
+
+-- ---------- perk links ----------
+insert into public.internal_content (id, title, price, content_type)
+  values ('ffffffff-ffff-ffff-ffff-ffffffffffff', 'Paid Movie', 500, 'movie');
+do $$ begin
+  insert into public.perk_links (content_id, url) values ('ffffffff-ffff-ffff-ffff-ffffffffffff', 'https://example.test/movie');
+exception when undefined_table then
+  update public.internal_content set content_url = 'https://example.test/movie' where id = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+end $$;
+-- Reads the link wherever it is stored, so the check also fails if it moves back.
+create function pg_temp.visible_link() returns text language plpgsql as $$
+declare v text;
+begin
+  select to_jsonb(c)->>'content_url' into v from public.internal_content c where id = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+  if v is null and to_regclass('public.perk_links') is not null then
+    select url into v from public.perk_links where content_id = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+  end if;
+  return v;
+end $$;
+
+select set_config('request.jwt.claims', json_build_object('sub', :'admin', 'role', 'authenticated')::text, false) \g /dev/null
+select set_config('request.jwt.claim.sub', :'admin', false) \g /dev/null
+set role authenticated;
+do $$ declare n int; begin
+  update public.profiles set is_active = true where id = '55555555-5555-5555-5555-555555555555';
+  get diagnostics n = row_count;
+  if n = 1 then raise notice 'PASS H26 admin can activate a new account';
+  else raise notice 'FAIL H26 admin could not activate a new account'; end if;
+exception when others then raise notice 'FAIL H26 activation error: %', sqlerrm; end $$;
+do $$ begin
+  update public.perk_links set url = 'https://example.test/movie2' where content_id = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+  if pg_temp.visible_link() = 'https://example.test/movie2' then raise notice 'PASS H27 admin can read and change a perk link';
+  else raise notice 'FAIL H27 admin sees link: %', pg_temp.visible_link(); end if;
+exception when others then raise notice 'FAIL H27 admin perk link error: %', sqlerrm; end $$;
+reset role;
+
+select set_config('request.jwt.claims', json_build_object('sub', :'newbie', 'role', 'authenticated')::text, false) \g /dev/null
+select set_config('request.jwt.claim.sub', :'newbie', false) \g /dev/null
+set role authenticated;
+do $$ begin
+  if pg_temp.visible_link() is null then raise notice 'PASS E30 perk link is hidden until the perk is bought';
+  else raise notice 'FAIL E30 perk link readable without buying: %', pg_temp.visible_link(); end if;
+end $$;
+do $$ declare n int; begin
+  begin
+    insert into public.perk_links (content_id, url) values ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'https://evil.test');
+    raise notice 'FAIL E31 employee added a perk link';
+  exception when insufficient_privilege then
+    update public.perk_links set url = 'https://evil.test';
+    get diagnostics n = row_count;
+    if n = 0 then raise notice 'PASS E31 employee cannot add or change perk links';
+    else raise notice 'FAIL E31 employee changed % perk links', n; end if;
+  end;
+exception when others then raise notice 'FAIL E31 unexpected error: %', sqlerrm; end $$;
+do $$ begin
+  perform public.purchase_perk('ffffffff-ffff-ffff-ffff-ffffffffffff');
+  if pg_temp.visible_link() is not null then raise notice 'PASS H28 activated employee buys a perk and gets its link';
+  else raise notice 'FAIL H28 buyer cannot see the link'; end if;
+exception when others then raise notice 'FAIL H28 purchase error: %', sqlerrm; end $$;
+reset role;
+delete from public.user_inventory where user_id = :'newbie'; -- what a resale does
+set role authenticated;
+do $$ begin
+  if pg_temp.visible_link() is null then raise notice 'PASS E32 link is hidden again once the perk is given up';
+  else raise notice 'FAIL E32 former owner still reads the link'; end if;
+end $$;
+reset role;
 
 -- ---------- as ANON (no login, public key only) ----------
 select set_config('request.jwt.claims', '{"role":"anon"}', false) \g /dev/null

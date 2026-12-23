@@ -1,4 +1,23 @@
 ## Current Task
+Restrict who can sign up and hide unbought perk links (user picked "Sign-up and perk links", 2026-12-23). Branch restrict-signup-hide-perk-links. Applied to live 2026-12-23 (user approved).
+
+## Plan
+1. Migration 20261223150000_signup_approval_and_perk_links.sql: new accounts start inactive until an admin activates them; perk links move to perk_links, readable by current owners and admins — APPLIED to live 2026-12-23 after a dry run
+2. App: middleware and login use is_active_user() and explain an inactive account; admin panel saves links to perk_links; perks widget loads links for owned perks — done
+3. Fixed on the way: invisible Watch/Play button and uncoloured wallet transaction badges (missing space in class names); inactive people hidden from search — done
+4. schema.sql re-dumped from live, SNAPSHOT_VERSION set to 20261223150000 — done
+5. Commit, push, PR — done; merging is up to the user
+
+Why approval and not a company-email rule: live has sign-up on and email confirmation off (checked 2026-12-23), so an address can be faked.
+
+## Last Verified State (2026-12-23)
+test:db 62/62 with the migration (and again on the refreshed snapshot), 6 fail without it. On live: 2 perk links moved unchanged, content_url gone, both accounts still active, logged-out reads refused. Sign-up and perk screens not tried on live. On a throwaway local copy: 11 new browser checks, 13 employee, 14 admin, all pass.
+
+---
+
+# Earlier work (2026-12-23): access holes
+
+## Task
 Close the database access holes found in the 2026-12-23 review (user picked "Security fixes", then asked Claude to apply it to live).
 
 ## Plan

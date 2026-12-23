@@ -334,7 +334,7 @@ export default function Dashboard() {
       setIsSearching(true); setIsSearchOpen(true);
       try {
         const [profRes, postRes, perkRes, mktRes] = await Promise.all([
-          supabase.from("profiles").select(PROFILE_FIELDS).or(`full_name.ilike.%${searchQuery}%,job_title.ilike.%${searchQuery}%,department.ilike.%${searchQuery}%,location.ilike.%${searchQuery}%`).limit(5),
+          supabase.from("profiles").select(PROFILE_FIELDS).or(`full_name.ilike.%${searchQuery}%,job_title.ilike.%${searchQuery}%,department.ilike.%${searchQuery}%,location.ilike.%${searchQuery}%`).eq("is_active", true).limit(5),
           supabase.from("posts").select(POST_SELECT_BASIC).ilike("content", `%${searchQuery}%`).limit(3),
           supabase.from("internal_content").select("*").ilike("title", `%${searchQuery}%`).limit(3),
           supabase.from("marketplace_items").select(MARKETPLACE_SELECT_BASIC).ilike("name", `%${searchQuery}%`).limit(3),

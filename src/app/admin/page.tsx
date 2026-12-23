@@ -123,8 +123,8 @@ export default function AdminDashboard() {
     if (usersData) setUsers(usersData);
 
     // Fetch perks
-    const { data: perksData } = await supabase.from("internal_content").select("*").order("created_at", { ascending: false });
-    if (perksData) setPerks(perksData);
+    const { data: perksData } = await supabase.from("internal_content").select("*, link:perk_links(url)").order("created_at", { ascending: false });
+    if (perksData) setPerks(perksData.map(({ link, ...perk }: any) => ({ ...perk, content_url: link?.url ?? "" })));
 
     // Fetch departments with head + member count
     const { data: deptsData } = await supabase
@@ -299,8 +299,9 @@ export default function AdminDashboard() {
 
     // Stickers get a :shortcode: so they can be typed inline. Derive it from the title unless
     // the admin typed one. Non-stickers store null so they never occupy the unique index.
+    const { content_url, ...perkFields } = newPerk;
     const payload = {
-      ...newPerk,
+      ...perkFields,
       shortcode: newPerk.content_type === 'sticker'
         ? (slugifyShortcode(newPerk.shortcode || newPerk.title) || null)
         : null,
@@ -312,11 +313,22 @@ export default function AdminDashboard() {
       .select()
       .single();
 
+    if (error) notify(`Failed to add perk: ${error.message}`);
     if (data && !error) {
-      setPerks([data, ...perks]);
+      const linkSaved = await savePerkLink(data.id, content_url);
+      setPerks([{ ...data, content_url: linkSaved ? content_url.trim() : "" }, ...perks]);
       setNewPerk({ title: '', description: '', price: 0, content_type: 'movie', thumbnail_url: '', content_url: '', shortcode: '' });
     }
     setIsSubmitting(false);
+  };
+
+  /** Links live apart from the perk so only its owners and admins can read them. Empty removes it. */
+  const savePerkLink = async (perkId: string, url: string) => {
+    const { error } = url.trim()
+      ? await supabase.from("perk_links").upsert({ content_id: perkId, url: url.trim() })
+      : await supabase.from("perk_links").delete().eq("content_id", perkId);
+    if (error) notify(`The perk was saved, but its link was not: ${error.message}`);
+    return !error;
   };
 
   const handleUpdatePerk = async (e: React.FormEvent) => {
@@ -334,15 +346,17 @@ export default function AdminDashboard() {
         shortcode: editingPerk.content_type === 'sticker'
           ? (slugifyShortcode(editingPerk.shortcode || editingPerk.title) || null)
           : null,
-        content_url: editingPerk.content_url || null,
       })
       .eq("id", editingPerk.id)
       .select()
       .single();
 
     if (data && !error) {
-      setPerks(perks.map(p => p.id === editingPerk.id ? data : p));
-      setEditingPerk(null);
+      const content_url = (editingPerk.content_url || "").trim();
+      if (await savePerkLink(editingPerk.id, content_url)) {
+        setPerks(perks.map(p => p.id === editingPerk.id ? { ...data, content_url } : p));
+        setEditingPerk(null);
+      }
     } else if (error) {
       notify(`Failed to update perk: ${error.message}`);
     }
@@ -606,7 +620,7 @@ export default function AdminDashboard() {
                                        {user.is_active ? (
                                           <span className="flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400"><CheckCircle2 className="w-3 h-3" /> Active</span>
                                        ) : (
-                                          <span className="flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400"><XCircle className="w-3 h-3" /> Deactivated</span>
+                                          <span className="flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400"><XCircle className="w-3 h-3" /> Not active</span>
                                        )}
                                     </td>
                                     <td className="p-4 text-right">
@@ -999,7 +1013,7 @@ export default function AdminDashboard() {
                   <div className="p-3 bg-red-50 dark:bg-red-500/15 border border-red-100 dark:border-red-500/30 rounded-lg flex items-center justify-between mt-4">
                      <div>
                         <p className="text-sm font-semibold text-red-900">Account Access</p>
-                        <p className="text-2xs text-red-700 dark:text-red-400 font-medium leading-tight">If deactivated, the user cannot log in, but ledger data remains.</p>
+                        <p className="text-2xs text-red-700 dark:text-red-400 font-medium leading-tight">Switch on to approve a new account. Switched off, the user cannot log in, but ledger data remains.</p>
                      </div>
                      <label className="relative inline-flex items-center cursor-pointer">
                         <input type="checkbox" className="sr-only peer" checked={editingUser.is_active} onChange={e => setEditingUser({...editingUser, is_active: e.target.checked})} />

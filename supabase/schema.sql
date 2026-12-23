@@ -165,16 +165,18 @@ CREATE OR REPLACE FUNCTION "public"."handle_new_user"() RETURNS "trigger"
     SET "search_path" TO 'public', 'auth'
     AS $$
 begin
-  insert into public.profiles (id, full_name, role, balance)
+  insert into public.profiles (id, full_name, role, balance, is_active)
   values (
     new.id,
     coalesce(new.raw_user_meta_data->>'full_name', 'Employee User'),
     'employee'::user_role,
-    1000
+    1000,
+    false
   );
   return new;
 exception when others then
-  -- Unchanged from the original: never block signup on a profile error.
+  -- Never block signup on a profile error. Without a profile, is_active_user() is false,
+  -- so the account still has no access.
   return new;
 end;
 $$;
@@ -2994,7 +2996,6 @@ CREATE TABLE IF NOT EXISTS "public"."internal_content" (
     "content_type" "public"."content_type" NOT NULL,
     "price" numeric NOT NULL,
     "thumbnail_url" "text",
-    "content_url" "text",
     "created_by" "uuid",
     "created_at" timestamp with time zone DEFAULT "now"(),
     "transferable" boolean DEFAULT true NOT NULL,
@@ -3049,6 +3050,15 @@ CREATE TABLE IF NOT EXISTS "public"."notifications" (
 
 
 ALTER TABLE "public"."notifications" OWNER TO "postgres";
+
+
+CREATE TABLE IF NOT EXISTS "public"."perk_links" (
+    "content_id" "uuid" NOT NULL,
+    "url" "text" NOT NULL
+);
+
+
+ALTER TABLE "public"."perk_links" OWNER TO "postgres";
 
 
 CREATE TABLE IF NOT EXISTS "public"."platform_features" (
@@ -3151,7 +3161,7 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "balance" numeric DEFAULT 1000,
     "created_at" timestamp with time zone DEFAULT "now"(),
     "updated_at" timestamp with time zone DEFAULT "now"(),
-    "is_active" boolean DEFAULT true,
+    "is_active" boolean DEFAULT false,
     "job_title" "text",
     "department" "text",
     "location" "text",
@@ -3439,6 +3449,11 @@ ALTER TABLE ONLY "public"."marketplace_items"
 
 ALTER TABLE ONLY "public"."notifications"
     ADD CONSTRAINT "notifications_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."perk_links"
+    ADD CONSTRAINT "perk_links_pkey" PRIMARY KEY ("content_id");
 
 
 
@@ -3880,6 +3895,11 @@ ALTER TABLE ONLY "public"."notifications"
 
 
 
+ALTER TABLE ONLY "public"."perk_links"
+    ADD CONSTRAINT "perk_links_content_id_fkey" FOREIGN KEY ("content_id") REFERENCES "public"."internal_content"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."post_comments"
     ADD CONSTRAINT "post_comments_parent_id_fkey" FOREIGN KEY ("parent_id") REFERENCES "public"."post_comments"("id") ON DELETE CASCADE;
 
@@ -4053,6 +4073,10 @@ CREATE POLICY "Admins can manage internal content" ON "public"."internal_content
 
 
 
+CREATE POLICY "Admins can manage perk links" ON "public"."perk_links" TO "authenticated" USING (( SELECT "public"."is_admin"() AS "is_admin")) WITH CHECK (( SELECT "public"."is_admin"() AS "is_admin"));
+
+
+
 CREATE POLICY "Admins can update any profile" ON "public"."profiles" FOR UPDATE USING ("public"."is_admin"());
 
 
@@ -4147,6 +4171,10 @@ CREATE POLICY "Deactivated users have no access" ON "public"."notifications" AS 
 
 
 
+CREATE POLICY "Deactivated users have no access" ON "public"."perk_links" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
+
+
+
 CREATE POLICY "Deactivated users have no access" ON "public"."platform_features" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
 
 
@@ -4204,6 +4232,12 @@ CREATE POLICY "Heads can remove members" ON "public"."department_members" FOR DE
 
 
 CREATE POLICY "Inventory is viewable by everyone" ON "public"."user_inventory" FOR SELECT TO "authenticated" USING (true);
+
+
+
+CREATE POLICY "Owners can view their perk links" ON "public"."perk_links" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
+   FROM "public"."user_inventory" "i"
+  WHERE (("i"."content_id" = "perk_links"."content_id") AND ("i"."user_id" = ( SELECT "auth"."uid"() AS "uid"))))));
 
 
 
@@ -4336,6 +4370,9 @@ ALTER TABLE "public"."marketplace_items" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."notifications" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."perk_links" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."platform_features" ENABLE ROW LEVEL SECURITY;
@@ -4707,6 +4744,11 @@ GRANT ALL ON TABLE "public"."marketplace_items" TO "service_role";
 
 GRANT ALL ON TABLE "public"."notifications" TO "authenticated";
 GRANT ALL ON TABLE "public"."notifications" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."perk_links" TO "service_role";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."perk_links" TO "authenticated";
 
 
 
