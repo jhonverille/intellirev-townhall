@@ -48,7 +48,7 @@ Townhall is a high-fidelity, enterprise-grade internal employee network platform
    npx supabase link --project-ref <your-project-ref>
    npx supabase db push --linked
    ```
-   After adding a migration, refresh the snapshot the tests run against:
+   `npm run test:db` applies migrations newer than the snapshot on top of it, so test a new one before pushing it. After pushing, refresh the snapshot and set `SNAPSHOT_VERSION` in `scripts/test-db.mjs` to that migration's number:
    ```bash
    npx supabase db dump --linked --schema public,storage -f supabase/schema.sql
    ```
