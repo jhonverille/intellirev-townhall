@@ -6,12 +6,14 @@ Close the database access holes found in the 2026-12-23 review (user picked "Sec
 2. Exploit replays added to supabase/tests/security.sql; test-db.mjs applies migrations newer than SNAPSHOT_VERSION — done
 3. Pushed with `npx supabase db push --remote` after a dry run and a 54/54 test run on the live schema — done
 4. schema.sql re-dumped, SNAPSHOT_VERSION set to 20261223120000, committed — done
-5. Log in once as an employee and once as an admin to check the app — pending (user)
+5. Logged-in check as an employee and an admin — done 2026-12-23 on a throwaway local copy (27/27), not on live (passwords unknown)
+6. Cut live accounts to one employee (test.townhall@gmail.com) and one admin (test.ehr.employee@gmail.com) — done 2026-12-23, user approved; the other two were permanently deleted. Setting the two passwords — pending (user, SQL Editor)
+7. Merge PR 1 into main — done 2026-12-23 (user approved)
 
 Not covered by the migration (from the same review): sign-up is open to any email domain; signed-in users can read perk links without buying; department transfer and head assignment fail; stale or empty balance on user edit; double charge on simultaneous purchases; migrations cannot rebuild an empty database; Next.js 15.5.27 should go to 15.5.31.
 
 ## Last Verified State (2026-12-23)
-`npm run test:db` 54/54 with the migration, on a throwaway copy of the live schema, and again on the refreshed snapshot. Without it, 17 checks fail. Applying it twice is fine. Lint clean apart from one old warning, build ok, Playwright 5/5. On live: logged-out reads and badge writes are refused, all 20 tables and storage carry the deactivation rule. Logged-in screens not checked on live.
+`npm run test:db` 54/54 with the migration, on a throwaway copy of the live schema, and again on the refreshed snapshot. Without it, 17 checks fail. Applying it twice is fine. Lint clean apart from one old warning, build ok, Playwright 5/5. On live: logged-out reads and badge writes are refused, all 20 tables and storage carry the deactivation rule. Logged-in screens checked on a local copy (real login service, same rules, made-up users): 13 employee and 14 admin checks pass, including lockout and reactivation. Image uploads and live notifications not covered.
 
 ---
 
