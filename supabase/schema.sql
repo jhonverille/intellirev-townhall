@@ -68,6 +68,115 @@ CREATE TYPE "storage"."buckettype" AS ENUM (
 ALTER TYPE "storage"."buckettype" OWNER TO "supabase_storage_admin";
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_adjust_coins"("p_user_id" "uuid", "p_amount" numeric, "p_reason" "text") RETURNS numeric
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  v_reason  text := nullif(btrim(coalesce(p_reason, '')), '');
+  v_admin   text;
+  v_balance numeric;
+begin
+  if not is_admin() then
+    raise exception 'Only admins can change balances' using errcode = '42501';
+  end if;
+  if (p_amount <> 0 and p_amount = trunc(p_amount) and abs(p_amount) <= 1000000000) is not true then
+    raise exception 'Enter a whole number of coins to add or remove';
+  end if;
+  if v_reason is null or length(v_reason) > 200 then
+    raise exception 'Give a reason of up to 200 characters';
+  end if;
+
+  select balance into v_balance from profiles where id = p_user_id for update;
+  if v_balance is null then
+    raise exception 'Employee not found';
+  end if;
+  if v_balance + p_amount < 0 then
+    raise exception 'They only have % coins', v_balance;
+  end if;
+
+  select full_name into v_admin from profiles where id = auth.uid();
+  update profiles set balance = balance + p_amount where id = p_user_id returning balance into v_balance;
+  insert into ledger (user_id, amount, transaction_type, description)
+    values (p_user_id, p_amount, 'admin_adjustment',
+            case when p_amount > 0 then 'Added by ' else 'Removed by ' end || v_admin || ': ' || v_reason);
+  insert into notifications (user_id, type, message, source_id)
+    values (p_user_id, 'transfer',
+            v_admin || case when p_amount > 0 then ' gave you ' else ' removed ' end || abs(p_amount) || '¢: ' || v_reason,
+            auth.uid());
+  return v_balance;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_adjust_coins"("p_user_id" "uuid", "p_amount" numeric, "p_reason" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_set_department_head"("p_department_id" "uuid", "p_user_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  if not is_admin() then
+    raise exception 'Only admins can choose a department head' using errcode = '42501';
+  end if;
+  if p_user_id is not null then
+    if not exists (select 1 from profiles where id = p_user_id and is_active) then
+      raise exception 'Employee not found or not active';
+    end if;
+    perform admin_transfer_member(p_user_id, p_department_id);
+  end if;
+  update department_members set role = case when user_id = p_user_id then 'head' else 'member' end
+   where department_id = p_department_id and role <> case when user_id = p_user_id then 'head' else 'member' end;
+  update departments set head_id = p_user_id where id = p_department_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_set_department_head"("p_department_id" "uuid", "p_user_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_transfer_member"("p_user_id" "uuid", "p_department_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  if not is_admin() then
+    raise exception 'Only admins can move people between departments' using errcode = '42501';
+  end if;
+  if not exists (select 1 from departments where id = p_department_id and is_active) then
+    raise exception 'Department not found or not active';
+  end if;
+  if not exists (select 1 from profiles where id = p_user_id) then
+    raise exception 'Employee not found';
+  end if;
+  delete from department_members where user_id = p_user_id and department_id <> p_department_id;
+  insert into department_members (department_id, user_id, status, role)
+    values (p_department_id, p_user_id, 'accepted', 'member')
+    on conflict (department_id, user_id) do update set status = 'accepted';
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_transfer_member"("p_user_id" "uuid", "p_department_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."clear_request_notification"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  if tg_op = 'DELETE' or new.status = 'accepted' then
+    delete from notifications where source_id = old.id and type in ('connection_request', 'dept_request');
+  end if;
+  return null;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."clear_request_notification"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."get_post_reaction_summary"("p_post_ids" "uuid"[]) RETURNS TABLE("post_id" "uuid", "content_id" "uuid", "sticker_title" "text", "sticker_url" "text", "reaction_count" bigint)
     LANGUAGE "sql" STABLE
     SET "search_path" TO 'public'
@@ -168,15 +277,13 @@ begin
   insert into public.profiles (id, full_name, role, balance, is_active)
   values (
     new.id,
-    coalesce(new.raw_user_meta_data->>'full_name', 'Employee User'),
+    coalesce(nullif(btrim(left(new.raw_user_meta_data->>'full_name', 100)), ''), 'Employee User'),
     'employee'::user_role,
     1000,
     false
   );
   return new;
 exception when others then
-  -- Never block signup on a profile error. Without a profile, is_active_user() is false,
-  -- so the account still has no access.
   return new;
 end;
 $$;
@@ -196,20 +303,6 @@ $$;
 
 
 ALTER FUNCTION "public"."handle_share_count"() OWNER TO "postgres";
-
-
-CREATE OR REPLACE FUNCTION "public"."increment_shares_count"("post_id" "uuid") RETURNS integer
-    LANGUAGE "sql"
-    SET "search_path" TO 'public'
-    AS $$
-  update public.posts
-  set shares_count = coalesce(shares_count, 0) + 1
-  where id = post_id
-  returning shares_count;
-$$;
-
-
-ALTER FUNCTION "public"."increment_shares_count"("post_id" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."is_active_user"() RETURNS boolean
@@ -257,59 +350,39 @@ $$;
 ALTER FUNCTION "public"."is_department_head"("p_department_id" "uuid") OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."list_inventory_item"("p_content_id" "uuid", "p_price" integer) RETURNS "uuid"
+CREATE OR REPLACE FUNCTION "public"."is_own_upload"("p_url" "text", "p_bucket" "text") RETURNS boolean
+    LANGUAGE "sql" STABLE
+    SET "search_path" TO 'public'
+    AS $_$
+  with token as (select nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'iss' as iss)
+  select coalesce(
+    p_url ~ ('^(https://[a-z0-9]+\.supabase\.co|http://(localhost|127\.0\.0\.1)(:[0-9]+)?)/storage/v1/object/public/'
+             || p_bucket || '/' || auth.uid()::text || '/[^/]+$')
+    and (iss !~ '^https?://.+/auth/v1$' or starts_with(p_url, regexp_replace(iss, '/auth/v1$', '/storage/'))) is not false,
+    false)
+  from token;
+$_$;
+
+
+ALTER FUNCTION "public"."is_own_upload"("p_url" "text", "p_bucket" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."keep_one_active_admin"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
     AS $$
-declare
-  v_seller       uuid := auth.uid();
-  v_title        text;
-  v_description  text;
-  v_thumbnail    text;
-  v_transferable boolean;
-  v_listing_id   uuid;
 begin
-  if v_seller is null then
-    raise exception 'Not authenticated';
+  -- One at a time, so two admins cannot remove each other at the same moment.
+  perform pg_advisory_xact_lock(hashtext('keep_one_active_admin'));
+  if not exists (select 1 from profiles where role = 'admin' and is_active and id <> old.id) then
+    raise exception 'This is the only active admin. Make someone else an admin first.';
   end if;
-
-  if not is_active_user() then
-    raise exception 'Your account has been deactivated';
-  end if;
-
-  if p_price < 0 then
-    raise exception 'Price cannot be negative';
-  end if;
-
-  if not exists (select 1 from user_inventory where user_id = v_seller and content_id = p_content_id) then
-    raise exception 'You do not own this item';
-  end if;
-
-  select title, description, thumbnail_url, transferable
-    into v_title, v_description, v_thumbnail, v_transferable
-    from internal_content where id = p_content_id;
-
-  if not v_transferable then
-    raise exception 'This item cannot be traded';
-  end if;
-
-  if exists (
-    select 1 from marketplace_items
-    where seller_id = v_seller and content_id = p_content_id and status = 'available'
-  ) then
-    raise exception 'You already have this item listed';
-  end if;
-
-  insert into marketplace_items (seller_id, content_id, name, description, price, image_url, status)
-    values (v_seller, p_content_id, v_title, v_description, p_price, v_thumbnail, 'available')
-    returning id into v_listing_id;
-
-  return v_listing_id;
+  return new;
 end;
 $$;
 
 
-ALTER FUNCTION "public"."list_inventory_item"("p_content_id" "uuid", "p_price" integer) OWNER TO "postgres";
+ALTER FUNCTION "public"."keep_one_active_admin"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."notify_on_badge_grant"() RETURNS "trigger"
@@ -370,28 +443,28 @@ ALTER FUNCTION "public"."notify_on_connection"() OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."notify_on_dept_request"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
     AS $$
-DECLARE
-    head_user_id UUID;
-    requester_name TEXT;
-    dept_name TEXT;
-BEGIN
-    IF (TG_OP = 'INSERT' AND NEW.status = 'pending') THEN
-        SELECT head_id INTO head_user_id FROM public.departments WHERE id = NEW.department_id;
-        SELECT full_name INTO requester_name FROM public.profiles WHERE id = NEW.user_id;
-        SELECT name INTO dept_name FROM public.departments WHERE id = NEW.department_id;
-
-        IF head_user_id IS NOT NULL AND head_user_id != NEW.user_id THEN
-            INSERT INTO public.notifications (user_id, type, message, source_id)
-            VALUES (head_user_id, 'dept_request', requester_name || ' requested to join ' || dept_name, NEW.id);
-        END IF;
-    ELSIF (TG_OP = 'UPDATE' AND NEW.status = 'accepted' AND OLD.status = 'pending') THEN
-        SELECT name INTO dept_name FROM public.departments WHERE id = NEW.department_id;
-        INSERT INTO public.notifications (user_id, type, message, source_id)
-        VALUES (NEW.user_id, 'dept_accepted', 'You have been approved to join ' || dept_name || '!', NEW.id);
-    END IF;
-    RETURN NEW;
-END;
+declare
+  v_head uuid;
+  v_dept text;
+begin
+  -- A head whose account is switched off cannot answer, so the admins get the request.
+  select h.id, d.name into v_head, v_dept
+    from departments d left join profiles h on h.id = d.head_id and h.is_active
+   where d.id = new.department_id;
+  if tg_op = 'INSERT' and new.status = 'pending' then
+    insert into notifications (user_id, type, message, source_id)
+    select p.id, 'dept_request', r.full_name || ' requested to join ' || v_dept, new.id
+      from profiles p, profiles r
+     where r.id = new.user_id and p.id <> new.user_id and p.is_active
+       and (p.id = v_head or (v_head is null and p.role = 'admin'));
+  elsif tg_op = 'UPDATE' and new.status = 'accepted' and old.status = 'pending' then
+    insert into notifications (user_id, type, message, source_id)
+    values (new.user_id, 'dept_accepted', 'You have been approved to join ' || v_dept || '!', new.id);
+  end if;
+  return new;
+end;
 $$;
 
 
@@ -474,17 +547,52 @@ $$;
 ALTER FUNCTION "public"."notify_on_reaction"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."prepare_share"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  if tg_op = 'INSERT' then
+    new.is_share := new.shared_post_id is not null;
+    new.shared_post_id := (select coalesce(p.shared_post_id, p.id) from posts p where p.id = new.shared_post_id);
+    if new.is_share and new.shared_post_id is null then
+      raise exception 'That post has been deleted';
+    end if;
+  end if;
+  if new.is_share then
+    new.content := null;
+  end if;
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."prepare_share"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."protect_profile_privileged_columns"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public'
     AS $$
 begin
-  if current_user in ('authenticated', 'anon') and not public.is_admin() then
-    if new.role is distinct from old.role
-       or new.balance is distinct from old.balance
-       or new.is_active is distinct from old.is_active then
-      raise exception 'Only admins can change role, balance or active status'
-        using errcode = '42501';
+  if current_user in ('authenticated', 'anon') then
+    if new.balance is distinct from old.balance then
+      raise exception 'Balances can only be changed with a recorded coin adjustment' using errcode = '42501';
+    end if;
+    if not public.is_admin() then
+      if new.role is distinct from old.role or new.is_active is distinct from old.is_active
+         or new.approved_at is distinct from old.approved_at then
+        raise exception 'Only admins can change role or active status' using errcode = '42501';
+      end if;
+      if new.full_name is distinct from old.full_name
+         or new.job_title is distinct from old.job_title
+         or new.department is distinct from old.department then
+        raise exception 'Only admins can change names, job titles and departments' using errcode = '42501';
+      end if;
+      if new.avatar_url is distinct from old.avatar_url and new.avatar_url is not null
+         and not public.is_own_upload(new.avatar_url, 'avatars') then
+        raise exception 'Upload a photo instead of linking to one' using errcode = '42501';
+      end if;
     end if;
   end if;
   return new;
@@ -495,95 +603,6 @@ $$;
 ALTER FUNCTION "public"."protect_profile_privileged_columns"() OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."purchase_marketplace_item"("p_item_id" "uuid") RETURNS "void"
-    LANGUAGE "plpgsql" SECURITY DEFINER
-    SET "search_path" TO 'public'
-    AS $$
-declare
-  v_buyer      uuid := auth.uid();
-  v_seller_id  uuid;
-  v_price      int;
-  v_status     marketplace_status;
-  v_content_id uuid;
-  v_name       text;
-  v_balance    int;
-  v_fee        int;
-  v_proceeds   int;
-begin
-  if v_buyer is null then
-    raise exception 'Not authenticated';
-  end if;
-
-  if not is_active_user() then
-    raise exception 'Your account has been deactivated';
-  end if;
-
-  select seller_id, price, status, content_id, name
-    into v_seller_id, v_price, v_status, v_content_id, v_name
-    from marketplace_items where id = p_item_id for update;
-
-  if v_status is null then
-    raise exception 'Item not found';
-  end if;
-
-  if v_status <> 'available' then
-    raise exception 'Item is no longer available';
-  end if;
-
-  if v_seller_id = v_buyer then
-    raise exception 'Cannot purchase your own listing';
-  end if;
-
-  if v_content_id is not null and exists (
-    select 1 from user_inventory where user_id = v_buyer and content_id = v_content_id
-  ) then
-    raise exception 'You already own this item';
-  end if;
-
-  if v_content_id is not null and not exists (
-    select 1 from user_inventory where user_id = v_seller_id and content_id = v_content_id
-  ) then
-    raise exception 'Seller no longer owns this item';
-  end if;
-
-  select balance into v_balance from profiles where id = v_buyer for update;
-
-  if v_balance < v_price then
-    raise exception 'Insufficient balance';
-  end if;
-
-  v_fee      := floor(v_price * 0.10);
-  v_proceeds := v_price - v_fee;
-
-  update profiles set balance = balance - v_price     where id = v_buyer;
-  update profiles set balance = balance + v_proceeds  where id = v_seller_id;
-
-  if v_content_id is not null then
-    delete from user_inventory where user_id = v_seller_id and content_id = v_content_id;
-    insert into user_inventory (user_id, content_id, acquired_from)
-      values (v_buyer, v_content_id, v_seller_id)
-      on conflict (user_id, content_id) do nothing;
-  end if;
-
-  update marketplace_items set status = 'sold', buyer_id = v_buyer where id = p_item_id;
-
-  if v_content_id is not null then
-    update marketplace_items set status = 'hidden'
-      where seller_id = v_seller_id and content_id = v_content_id and status = 'available';
-  end if;
-
-  insert into ledger (user_id, amount, transaction_type, description)
-    values (v_buyer, -v_price, 'exchange_purchase', 'Bought "' || v_name || '"');
-
-  insert into ledger (user_id, amount, transaction_type, description)
-    values (v_seller_id, v_proceeds, 'exchange_sale', 'Sold "' || v_name || '" (net of ' || v_fee || '¢ fee)');
-end;
-$$;
-
-
-ALTER FUNCTION "public"."purchase_marketplace_item"("p_item_id" "uuid") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."purchase_perk"("p_perk_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -591,43 +610,39 @@ CREATE OR REPLACE FUNCTION "public"."purchase_perk"("p_perk_id" "uuid") RETURNS 
 declare
   v_user    uuid := auth.uid();
   v_price   numeric;
+  v_title   text;
+  v_type    content_type;
   v_balance numeric;
 begin
   if v_user is null then
     raise exception 'Not authenticated';
   end if;
-
   if not is_active_user() then
     raise exception 'Your account has been deactivated';
   end if;
 
-  -- Price comes from the catalog, never from the caller.
-  select price into v_price from internal_content where id = p_perk_id;
+  select price, title, content_type into v_price, v_title, v_type from internal_content where id = p_perk_id;
   if v_price is null then
     raise exception 'Item not found';
   end if;
+  if v_type = 'sticker' then
+    raise exception 'Stickers are free to use';
+  end if;
 
+  -- Lock first, then check ownership: a second click waits here and then sees the first purchase.
+  select balance into v_balance from profiles where id = v_user for update;
   if exists (select 1 from user_inventory where user_id = v_user and content_id = p_perk_id) then
     raise exception 'You already own this item';
   end if;
-
-  select balance into v_balance from profiles where id = v_user for update;
-
   if v_balance < v_price then
     raise exception 'Insufficient balance';
   end if;
 
   update profiles set balance = balance - v_price where id = v_user;
-
-  insert into purchases (user_id, content_id, amount_paid)
-    values (v_user, p_perk_id, v_price);
-
-  insert into user_inventory (user_id, content_id)
-    values (v_user, p_perk_id)
-    on conflict (user_id, content_id) do nothing;
-
+  insert into purchases (user_id, content_id, amount_paid) values (v_user, p_perk_id, v_price);
+  insert into user_inventory (user_id, content_id) values (v_user, p_perk_id);
   insert into ledger (user_id, amount, transaction_type, description)
-    values (v_user, -v_price, 'purchase', 'Unlocked perk');
+    values (v_user, -v_price, 'purchase', 'Unlocked "' || v_title || '"');
 end;
 $$;
 
@@ -719,6 +734,20 @@ $$;
 ALTER FUNCTION "public"."revoke_badge"("p_user_badge_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."set_approved_at"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  new.approved_at := coalesce(old.approved_at, now());
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."set_approved_at"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."set_featured_badge"("p_badge_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -743,14 +772,61 @@ $$;
 ALTER FUNCTION "public"."set_featured_badge"("p_badge_id" "uuid") OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."slugify_shortcode"("p_text" "text") RETURNS "text"
-    LANGUAGE "sql" IMMUTABLE
+CREATE OR REPLACE FUNCTION "public"."skip_repeated_notification"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
     AS $$
-  select nullif(btrim(regexp_replace(lower(coalesce(p_text, '')), '[^a-z0-9]+', '_', 'g'), '_'), '');
+begin
+  if new.type <> 'transfer' and exists (
+    select 1 from notifications
+     where user_id = new.user_id and not is_read and type = new.type
+       and message = new.message and source_id is not distinct from new.source_id
+  ) then
+    return null;
+  end if;
+  return new;
+end;
 $$;
 
 
-ALTER FUNCTION "public"."slugify_shortcode"("p_text" "text") OWNER TO "postgres";
+ALTER FUNCTION "public"."skip_repeated_notification"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."sync_comment_likes"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  if tg_op = 'INSERT' then
+    update post_comments set likes_count = coalesce(likes_count, 0) + 1 where id = new.comment_id;
+  else
+    update post_comments set likes_count = greatest(0, coalesce(likes_count, 0) - 1) where id = old.comment_id;
+  end if;
+  return null;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."sync_comment_likes"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."sync_department_changes"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  if old.is_active is distinct from false and new.is_active = false then
+    delete from department_members where department_id = new.id;
+  elsif new.name is distinct from old.name then
+    update profiles set department = new.name where department = old.name
+      and id in (select user_id from department_members where department_id = new.id and status = 'accepted');
+  end if;
+  return null;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."sync_department_changes"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."sync_is_active_to_auth"() RETURNS "trigger"
@@ -789,20 +865,20 @@ ALTER FUNCTION "public"."sync_post_likes"() OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."sync_profile_department"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
     AS $$
-BEGIN
-    IF (TG_OP = 'UPDATE' AND NEW.status = 'accepted') THEN
-        UPDATE public.profiles
-        SET department = (SELECT name FROM public.departments WHERE id = NEW.department_id)
-        WHERE id = NEW.user_id;
-    ELSIF (TG_OP = 'DELETE') THEN
-        -- Only clear if they were accepted
-        IF (OLD.status = 'accepted') THEN
-            UPDATE public.profiles SET department = NULL WHERE id = OLD.user_id;
-        END IF;
-    END IF;
-    RETURN COALESCE(NEW, OLD);
-END;
+declare
+  v_user uuid := coalesce(new.user_id, old.user_id);
+begin
+  if tg_op = 'DELETE' and old.role = 'head' then
+    update departments set head_id = null where id = old.department_id and head_id = old.user_id;
+  end if;
+  update profiles set department = (
+    select d.name from department_members m join departments d on d.id = m.department_id
+     where m.user_id = v_user and m.status = 'accepted' order by m.joined_at desc nulls last limit 1
+  ) where id = v_user and 'accepted' in (old.status, new.status);
+  return null;
+end;
 $$;
 
 
@@ -814,43 +890,38 @@ CREATE OR REPLACE FUNCTION "public"."transfer_coins"("p_recipient_id" "uuid", "p
     SET "search_path" TO 'public'
     AS $$
 declare
-  v_sender         uuid := auth.uid();
-  v_sender_balance numeric;
-  v_sender_name    text;
-  v_recipient_name text;
+  v_sender           uuid := auth.uid();
+  v_sender_balance   numeric;
+  v_sender_name      text;
+  v_recipient_name   text;
+  v_recipient_active boolean;
+  v_note             text := nullif(btrim(coalesce(p_note, '')), '');
 begin
   if v_sender is null then
     raise exception 'Not authenticated';
   end if;
-
   if not is_active_user() then
     raise exception 'Your account has been deactivated';
   end if;
-
   if v_sender = p_recipient_id then
     raise exception 'Cannot transfer coins to yourself';
   end if;
-
-  if p_amount <= 0 then
-    raise exception 'Transfer amount must be greater than zero';
+  -- "is not true" also refuses a null amount.
+  if (p_amount >= 1 and p_amount = trunc(p_amount) and p_amount <= 1000000000) is not true then
+    raise exception 'Send a whole number of coins, 1 or more';
+  end if;
+  if length(v_note) > 200 then
+    raise exception 'Keep the message under 200 characters';
   end if;
 
-  select full_name into v_sender_name    from profiles where id = v_sender;
-  select full_name into v_recipient_name from profiles where id = p_recipient_id;
+  -- Lock both rows in a fixed order so two people sending to each other cannot deadlock.
+  perform 1 from profiles where id in (v_sender, p_recipient_id) order by id for update;
 
-  if v_recipient_name is null and not exists (select 1 from profiles where id = p_recipient_id) then
-    raise exception 'Recipient not found';
+  select full_name, balance into v_sender_name, v_sender_balance from profiles where id = v_sender;
+  select full_name, is_active into v_recipient_name, v_recipient_active from profiles where id = p_recipient_id;
+  if v_recipient_active is not true then
+    raise exception 'Recipient not found or not active';
   end if;
-
-  -- Lock rows in a consistent order to prevent deadlocks.
-  if v_sender < p_recipient_id then
-    select balance into v_sender_balance from profiles where id = v_sender for update;
-    perform balance from profiles where id = p_recipient_id for update;
-  else
-    perform balance from profiles where id = p_recipient_id for update;
-    select balance into v_sender_balance from profiles where id = v_sender for update;
-  end if;
-
   if v_sender_balance < p_amount then
     raise exception 'Insufficient balance';
   end if;
@@ -858,18 +929,11 @@ begin
   update profiles set balance = balance - p_amount where id = v_sender;
   update profiles set balance = balance + p_amount where id = p_recipient_id;
 
-  insert into ledger (user_id, amount, transaction_type, description)
-    values (v_sender, -p_amount, 'transfer',
-            'Sent coins to ' || coalesce(v_recipient_name, 'employee') || coalesce(': ' || p_note, ''));
-
-  insert into ledger (user_id, amount, transaction_type, description)
-    values (p_recipient_id, p_amount, 'transfer',
-            'Received coins from ' || coalesce(v_sender_name, 'employee') || coalesce(': ' || p_note, ''));
-
+  insert into ledger (user_id, amount, transaction_type, description) values
+    (v_sender, -p_amount, 'transfer', 'Sent coins to ' || v_recipient_name || coalesce(': ' || v_note, '')),
+    (p_recipient_id, p_amount, 'transfer', 'Received coins from ' || v_sender_name || coalesce(': ' || v_note, ''));
   insert into notifications (user_id, type, message, source_id)
-    values (p_recipient_id, 'transfer',
-            coalesce(v_sender_name, 'Someone') || ' sent you ' || p_amount || '¢' || coalesce(': ' || p_note, ''),
-            v_sender);
+    values (p_recipient_id, 'transfer', v_sender_name || ' sent you ' || p_amount || '¢' || coalesce(': ' || v_note, ''), v_sender);
 end;
 $$;
 
@@ -3000,7 +3064,8 @@ CREATE TABLE IF NOT EXISTS "public"."internal_content" (
     "created_at" timestamp with time zone DEFAULT "now"(),
     "transferable" boolean DEFAULT true NOT NULL,
     "shortcode" "text",
-    CONSTRAINT "internal_content_price_check" CHECK (("price" >= (0)::numeric))
+    CONSTRAINT "internal_content_price_check" CHECK (("price" >= (0)::numeric)),
+    CONSTRAINT "internal_content_price_whole" CHECK ((("price" = "trunc"("price")) AND ("price" <= (1000000000)::numeric)))
 );
 
 
@@ -3081,7 +3146,8 @@ CREATE TABLE IF NOT EXISTS "public"."post_comments" (
     "content" "text" NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"(),
     "parent_id" "uuid",
-    "likes_count" integer DEFAULT 0
+    "likes_count" integer DEFAULT 0,
+    CONSTRAINT "post_comments_text_length" CHECK (("length"("content") <= 2000))
 );
 
 
@@ -3145,7 +3211,9 @@ CREATE TABLE IF NOT EXISTS "public"."posts" (
     "created_at" timestamp with time zone DEFAULT "now"(),
     "shares_count" integer DEFAULT 0,
     "shared_post_id" "uuid",
-    "share_comment" "text"
+    "share_comment" "text",
+    "is_share" boolean DEFAULT false NOT NULL,
+    CONSTRAINT "posts_text_length" CHECK ((("length"("content") <= 5000) AND ("length"("share_comment") <= 1000)))
 );
 
 
@@ -3155,13 +3223,13 @@ ALTER TABLE "public"."posts" OWNER TO "postgres";
 CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "id" "uuid" NOT NULL,
     "username" "text",
-    "full_name" "text",
+    "full_name" "text" NOT NULL,
     "avatar_url" "text",
-    "role" "public"."user_role" DEFAULT 'employee'::"public"."user_role",
-    "balance" numeric DEFAULT 1000,
+    "role" "public"."user_role" DEFAULT 'employee'::"public"."user_role" NOT NULL,
+    "balance" numeric DEFAULT 1000 NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"(),
     "updated_at" timestamp with time zone DEFAULT "now"(),
-    "is_active" boolean DEFAULT false,
+    "is_active" boolean DEFAULT false NOT NULL,
     "job_title" "text",
     "department" "text",
     "location" "text",
@@ -3169,7 +3237,10 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "skills" "text",
     "interests" "text",
     "featured_badge_id" "uuid",
-    CONSTRAINT "profiles_balance_check" CHECK (("balance" >= (0)::numeric))
+    "approved_at" timestamp with time zone,
+    CONSTRAINT "profiles_balance_check" CHECK (("balance" >= (0)::numeric)),
+    CONSTRAINT "profiles_balance_whole" CHECK ((("balance" = "trunc"("balance")) AND ("balance" <= (1000000000)::numeric))),
+    CONSTRAINT "profiles_full_name_filled" CHECK ((("btrim"("full_name") <> ''::"text") AND ("length"("full_name") <= 100)))
 );
 
 
@@ -3645,11 +3716,27 @@ CREATE UNIQUE INDEX "marketplace_items_one_active_listing" ON "public"."marketpl
 
 
 
+CREATE INDEX "notifications_user_id_idx" ON "public"."notifications" USING "btree" ("user_id", "created_at" DESC);
+
+
+
+CREATE INDEX "post_comments_post_id_idx" ON "public"."post_comments" USING "btree" ("post_id");
+
+
+
+CREATE INDEX "post_likes_post_id_idx" ON "public"."post_likes" USING "btree" ("post_id");
+
+
+
 CREATE INDEX "post_reactions_post_id_idx" ON "public"."post_reactions" USING "btree" ("post_id");
 
 
 
 CREATE INDEX "post_reactions_user_id_idx" ON "public"."post_reactions" USING "btree" ("user_id");
+
+
+
+CREATE INDEX "posts_created_at_idx" ON "public"."posts" USING "btree" ("created_at" DESC, "id" DESC);
 
 
 
@@ -3729,6 +3816,18 @@ CREATE UNIQUE INDEX "vector_indexes_name_bucket_id_idx" ON "storage"."vector_ind
 
 
 
+CREATE OR REPLACE TRIGGER "tr_clear_request_notification" AFTER DELETE OR UPDATE OF "status" ON "public"."connections" FOR EACH ROW EXECUTE FUNCTION "public"."clear_request_notification"();
+
+
+
+CREATE OR REPLACE TRIGGER "tr_clear_request_notification" AFTER DELETE OR UPDATE OF "status" ON "public"."department_members" FOR EACH ROW EXECUTE FUNCTION "public"."clear_request_notification"();
+
+
+
+CREATE OR REPLACE TRIGGER "tr_keep_one_active_admin" BEFORE UPDATE OF "role", "is_active" ON "public"."profiles" FOR EACH ROW WHEN ((("old"."role" = 'admin'::"public"."user_role") AND "old"."is_active" AND (NOT (("new"."role" = 'admin'::"public"."user_role") AND "new"."is_active")))) EXECUTE FUNCTION "public"."keep_one_active_admin"();
+
+
+
 CREATE OR REPLACE TRIGGER "tr_notify_dept_request" AFTER INSERT OR UPDATE ON "public"."department_members" FOR EACH ROW EXECUTE FUNCTION "public"."notify_on_dept_request"();
 
 
@@ -3753,7 +3852,27 @@ CREATE OR REPLACE TRIGGER "tr_notify_on_reaction" AFTER INSERT ON "public"."post
 
 
 
+CREATE OR REPLACE TRIGGER "tr_prepare_share" BEFORE INSERT OR UPDATE OF "content" ON "public"."posts" FOR EACH ROW EXECUTE FUNCTION "public"."prepare_share"();
+
+
+
 CREATE OR REPLACE TRIGGER "tr_protect_profile_privileged_columns" BEFORE UPDATE ON "public"."profiles" FOR EACH ROW EXECUTE FUNCTION "public"."protect_profile_privileged_columns"();
+
+
+
+CREATE OR REPLACE TRIGGER "tr_set_approved_at" BEFORE UPDATE OF "is_active" ON "public"."profiles" FOR EACH ROW WHEN ("new"."is_active") EXECUTE FUNCTION "public"."set_approved_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "tr_skip_repeated_notification" BEFORE INSERT ON "public"."notifications" FOR EACH ROW EXECUTE FUNCTION "public"."skip_repeated_notification"();
+
+
+
+CREATE OR REPLACE TRIGGER "tr_sync_comment_likes" AFTER INSERT OR DELETE ON "public"."comment_likes" FOR EACH ROW EXECUTE FUNCTION "public"."sync_comment_likes"();
+
+
+
+CREATE OR REPLACE TRIGGER "tr_sync_department_changes" AFTER UPDATE OF "name", "is_active" ON "public"."departments" FOR EACH ROW EXECUTE FUNCTION "public"."sync_department_changes"();
 
 
 
@@ -4091,10 +4210,6 @@ CREATE POLICY "Anyone can view active departments" ON "public"."departments" FOR
 
 
 
-CREATE POLICY "Anyone can view available marketplace items" ON "public"."marketplace_items" FOR SELECT TO "authenticated" USING (("status" = 'available'::"public"."marketplace_status"));
-
-
-
 CREATE POLICY "Anyone can view badge grants" ON "public"."user_badges" FOR SELECT TO "authenticated" USING (true);
 
 
@@ -4132,6 +4247,14 @@ CREATE POLICY "Anyone can view posts" ON "public"."posts" FOR SELECT TO "authent
 
 
 CREATE POLICY "Anyone can view share counts" ON "public"."post_shares" FOR SELECT TO "authenticated" USING (true);
+
+
+
+CREATE POLICY "Authors and admins can delete comments" ON "public"."post_comments" FOR DELETE TO "authenticated" USING ((("auth"."uid"() = "user_id") OR "public"."is_admin"()));
+
+
+
+CREATE POLICY "Authors and admins can delete posts" ON "public"."posts" FOR DELETE TO "authenticated" USING ((("auth"."uid"() = "author_id") OR "public"."is_admin"()));
 
 
 
@@ -4261,15 +4384,7 @@ CREATE POLICY "Users can create connection requests" ON "public"."connections" F
 
 
 
-CREATE POLICY "Users can create their own posts" ON "public"."posts" FOR INSERT WITH CHECK (("auth"."uid"() = "author_id"));
-
-
-
-CREATE POLICY "Users can delete their own comments" ON "public"."post_comments" FOR DELETE USING (("auth"."uid"() = "user_id"));
-
-
-
-CREATE POLICY "Users can delete their own posts" ON "public"."posts" FOR DELETE TO "authenticated" USING (("auth"."uid"() = "author_id"));
+CREATE POLICY "Users can create their own posts" ON "public"."posts" FOR INSERT TO "authenticated" WITH CHECK ((("auth"."uid"() = "author_id") AND (("image_url" IS NULL) OR "public"."is_own_upload"("image_url", 'post_images'::"text"))));
 
 
 
@@ -4293,7 +4408,9 @@ CREATE POLICY "Users can remove their own reaction" ON "public"."post_reactions"
 
 
 
-CREATE POLICY "Users can request to join" ON "public"."department_members" FOR INSERT WITH CHECK ((("auth"."uid"() = "user_id") AND ("status" = 'pending'::"text") AND ("role" = 'member'::"text")));
+CREATE POLICY "Users can request to join" ON "public"."department_members" FOR INSERT TO "authenticated" WITH CHECK ((("auth"."uid"() = "user_id") AND ("status" = 'pending'::"text") AND ("role" = 'member'::"text") AND (EXISTS ( SELECT 1
+   FROM "public"."departments" "d"
+  WHERE (("d"."id" = "department_members"."department_id") AND "d"."is_active")))));
 
 
 
@@ -4326,10 +4443,6 @@ CREATE POLICY "Users can update their own posts" ON "public"."posts" FOR UPDATE 
 
 
 CREATE POLICY "Users can view their own ledger" ON "public"."ledger" FOR SELECT USING (("user_id" = "auth"."uid"()));
-
-
-
-CREATE POLICY "Users can view their own listings and purchases" ON "public"."marketplace_items" FOR SELECT TO "authenticated" USING ((("seller_id" = ( SELECT "auth"."uid"() AS "uid")) OR ("buyer_id" = ( SELECT "auth"."uid"() AS "uid"))));
 
 
 
@@ -4424,6 +4537,10 @@ CREATE POLICY "Authenticated users can upload 1oj01fe_2" ON "storage"."objects" 
 
 
 
+CREATE POLICY "Authors and admins can delete post images" ON "storage"."objects" FOR DELETE TO "authenticated" USING ((("bucket_id" = 'post_images'::"text") AND ((("storage"."foldername"("name"))[1] = (( SELECT "auth"."uid"() AS "uid"))::"text") OR "public"."is_admin"())));
+
+
+
 CREATE POLICY "Deactivated users have no access" ON "storage"."objects" AS RESTRICTIVE TO "authenticated" USING (( SELECT "public"."is_active_user"() AS "is_active_user")) WITH CHECK (( SELECT "public"."is_active_user"() AS "is_active_user"));
 
 
@@ -4494,6 +4611,30 @@ GRANT ALL ON SCHEMA "storage" TO "dashboard_user";
 
 
 
+REVOKE ALL ON FUNCTION "public"."admin_adjust_coins"("p_user_id" "uuid", "p_amount" numeric, "p_reason" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_adjust_coins"("p_user_id" "uuid", "p_amount" numeric, "p_reason" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_adjust_coins"("p_user_id" "uuid", "p_amount" numeric, "p_reason" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_set_department_head"("p_department_id" "uuid", "p_user_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_set_department_head"("p_department_id" "uuid", "p_user_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_set_department_head"("p_department_id" "uuid", "p_user_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_transfer_member"("p_user_id" "uuid", "p_department_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_transfer_member"("p_user_id" "uuid", "p_department_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_transfer_member"("p_user_id" "uuid", "p_department_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."clear_request_notification"() TO "anon";
+GRANT ALL ON FUNCTION "public"."clear_request_notification"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."clear_request_notification"() TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."get_post_reaction_summary"("p_post_ids" "uuid"[]) TO "anon";
 GRANT ALL ON FUNCTION "public"."get_post_reaction_summary"("p_post_ids" "uuid"[]) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."get_post_reaction_summary"("p_post_ids" "uuid"[]) TO "service_role";
@@ -4524,12 +4665,6 @@ GRANT ALL ON FUNCTION "public"."handle_share_count"() TO "service_role";
 
 
 
-GRANT ALL ON FUNCTION "public"."increment_shares_count"("post_id" "uuid") TO "anon";
-GRANT ALL ON FUNCTION "public"."increment_shares_count"("post_id" "uuid") TO "authenticated";
-GRANT ALL ON FUNCTION "public"."increment_shares_count"("post_id" "uuid") TO "service_role";
-
-
-
 GRANT ALL ON FUNCTION "public"."is_active_user"() TO "anon";
 GRANT ALL ON FUNCTION "public"."is_active_user"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."is_active_user"() TO "service_role";
@@ -4548,9 +4683,15 @@ GRANT ALL ON FUNCTION "public"."is_department_head"("p_department_id" "uuid") TO
 
 
 
-GRANT ALL ON FUNCTION "public"."list_inventory_item"("p_content_id" "uuid", "p_price" integer) TO "anon";
-GRANT ALL ON FUNCTION "public"."list_inventory_item"("p_content_id" "uuid", "p_price" integer) TO "authenticated";
-GRANT ALL ON FUNCTION "public"."list_inventory_item"("p_content_id" "uuid", "p_price" integer) TO "service_role";
+REVOKE ALL ON FUNCTION "public"."is_own_upload"("p_url" "text", "p_bucket" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."is_own_upload"("p_url" "text", "p_bucket" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."is_own_upload"("p_url" "text", "p_bucket" "text") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."keep_one_active_admin"() TO "anon";
+GRANT ALL ON FUNCTION "public"."keep_one_active_admin"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."keep_one_active_admin"() TO "service_role";
 
 
 
@@ -4590,15 +4731,15 @@ GRANT ALL ON FUNCTION "public"."notify_on_reaction"() TO "service_role";
 
 
 
+GRANT ALL ON FUNCTION "public"."prepare_share"() TO "anon";
+GRANT ALL ON FUNCTION "public"."prepare_share"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."prepare_share"() TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."protect_profile_privileged_columns"() TO "anon";
 GRANT ALL ON FUNCTION "public"."protect_profile_privileged_columns"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."protect_profile_privileged_columns"() TO "service_role";
-
-
-
-GRANT ALL ON FUNCTION "public"."purchase_marketplace_item"("p_item_id" "uuid") TO "anon";
-GRANT ALL ON FUNCTION "public"."purchase_marketplace_item"("p_item_id" "uuid") TO "authenticated";
-GRANT ALL ON FUNCTION "public"."purchase_marketplace_item"("p_item_id" "uuid") TO "service_role";
 
 
 
@@ -4620,15 +4761,33 @@ GRANT ALL ON FUNCTION "public"."revoke_badge"("p_user_badge_id" "uuid") TO "serv
 
 
 
+GRANT ALL ON FUNCTION "public"."set_approved_at"() TO "anon";
+GRANT ALL ON FUNCTION "public"."set_approved_at"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."set_approved_at"() TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."set_featured_badge"("p_badge_id" "uuid") TO "anon";
 GRANT ALL ON FUNCTION "public"."set_featured_badge"("p_badge_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."set_featured_badge"("p_badge_id" "uuid") TO "service_role";
 
 
 
-GRANT ALL ON FUNCTION "public"."slugify_shortcode"("p_text" "text") TO "anon";
-GRANT ALL ON FUNCTION "public"."slugify_shortcode"("p_text" "text") TO "authenticated";
-GRANT ALL ON FUNCTION "public"."slugify_shortcode"("p_text" "text") TO "service_role";
+GRANT ALL ON FUNCTION "public"."skip_repeated_notification"() TO "anon";
+GRANT ALL ON FUNCTION "public"."skip_repeated_notification"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."skip_repeated_notification"() TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."sync_comment_likes"() TO "anon";
+GRANT ALL ON FUNCTION "public"."sync_comment_likes"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."sync_comment_likes"() TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."sync_department_changes"() TO "anon";
+GRANT ALL ON FUNCTION "public"."sync_department_changes"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."sync_department_changes"() TO "service_role";
 
 
 
@@ -4680,7 +4839,7 @@ REVOKE ALL ON FUNCTION "storage"."wake_lifecycle_state"() FROM PUBLIC;
 
 
 
-GRANT ALL ON TABLE "public"."user_badges" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."user_badges" TO "authenticated";
 GRANT ALL ON TABLE "public"."user_badges" TO "service_role";
 
 
@@ -4690,17 +4849,17 @@ GRANT SELECT ON TABLE "public"."active_user_badges" TO "authenticated";
 
 
 
-GRANT ALL ON TABLE "public"."badges" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."badges" TO "authenticated";
 GRANT ALL ON TABLE "public"."badges" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."comment_likes" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."comment_likes" TO "authenticated";
 GRANT ALL ON TABLE "public"."comment_likes" TO "service_role";
 
 
 
-GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."connections" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,MAINTAIN ON TABLE "public"."connections" TO "authenticated";
 GRANT ALL ON TABLE "public"."connections" TO "service_role";
 
 
@@ -4709,7 +4868,7 @@ GRANT UPDATE("status") ON TABLE "public"."connections" TO "authenticated";
 
 
 
-GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."department_members" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,MAINTAIN ON TABLE "public"."department_members" TO "authenticated";
 GRANT ALL ON TABLE "public"."department_members" TO "service_role";
 
 
@@ -4718,32 +4877,31 @@ GRANT UPDATE("status") ON TABLE "public"."department_members" TO "authenticated"
 
 
 
-GRANT UPDATE("role") ON TABLE "public"."department_members" TO "authenticated";
-
-
-
-GRANT ALL ON TABLE "public"."departments" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."departments" TO "authenticated";
 GRANT ALL ON TABLE "public"."departments" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."internal_content" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."internal_content" TO "authenticated";
 GRANT ALL ON TABLE "public"."internal_content" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."ledger" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."ledger" TO "authenticated";
 GRANT ALL ON TABLE "public"."ledger" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."marketplace_items" TO "authenticated";
 GRANT ALL ON TABLE "public"."marketplace_items" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."notifications" TO "authenticated";
 GRANT ALL ON TABLE "public"."notifications" TO "service_role";
+GRANT SELECT ON TABLE "public"."notifications" TO "authenticated";
+
+
+
+GRANT UPDATE("is_read") ON TABLE "public"."notifications" TO "authenticated";
 
 
 
@@ -4752,52 +4910,88 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."perk_links" TO "authenticat
 
 
 
-GRANT ALL ON TABLE "public"."platform_features" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."platform_features" TO "authenticated";
 GRANT ALL ON TABLE "public"."platform_features" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."post_comments" TO "authenticated";
 GRANT ALL ON TABLE "public"."post_comments" TO "service_role";
+GRANT SELECT,DELETE ON TABLE "public"."post_comments" TO "authenticated";
 
 
 
-GRANT ALL ON TABLE "public"."post_likes" TO "authenticated";
+GRANT INSERT("post_id") ON TABLE "public"."post_comments" TO "authenticated";
+
+
+
+GRANT INSERT("user_id") ON TABLE "public"."post_comments" TO "authenticated";
+
+
+
+GRANT INSERT("content") ON TABLE "public"."post_comments" TO "authenticated";
+
+
+
+GRANT INSERT("parent_id") ON TABLE "public"."post_comments" TO "authenticated";
+
+
+
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."post_likes" TO "authenticated";
 GRANT ALL ON TABLE "public"."post_likes" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."post_reactions" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."post_reactions" TO "authenticated";
 GRANT ALL ON TABLE "public"."post_reactions" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."post_saves" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."post_saves" TO "authenticated";
 GRANT ALL ON TABLE "public"."post_saves" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."post_shares" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."post_shares" TO "authenticated";
 GRANT ALL ON TABLE "public"."post_shares" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."posts" TO "authenticated";
 GRANT ALL ON TABLE "public"."posts" TO "service_role";
+GRANT SELECT,DELETE ON TABLE "public"."posts" TO "authenticated";
 
 
 
-GRANT ALL ON TABLE "public"."profiles" TO "authenticated";
+GRANT INSERT("author_id") ON TABLE "public"."posts" TO "authenticated";
+
+
+
+GRANT INSERT("content"),UPDATE("content") ON TABLE "public"."posts" TO "authenticated";
+
+
+
+GRANT INSERT("image_url") ON TABLE "public"."posts" TO "authenticated";
+
+
+
+GRANT INSERT("shared_post_id") ON TABLE "public"."posts" TO "authenticated";
+
+
+
+GRANT INSERT("share_comment"),UPDATE("share_comment") ON TABLE "public"."posts" TO "authenticated";
+
+
+
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."profiles" TO "authenticated";
 GRANT ALL ON TABLE "public"."profiles" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."purchases" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."purchases" TO "authenticated";
 GRANT ALL ON TABLE "public"."purchases" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."user_inventory" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."user_inventory" TO "authenticated";
 GRANT ALL ON TABLE "public"."user_inventory" TO "service_role";
 
 

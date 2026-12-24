@@ -33,3 +33,9 @@ export function notify(message: string, variant?: ToastVariant) {
   };
   listeners.forEach((l) => l(toast));
 }
+
+/** Shows an error toast when a request failed. Returns whether it did, so the caller can stop there. */
+export function failed(action: string, error: { message: string } | null | undefined) {
+  if (error) notify(`Couldn’t ${action}: ${error.message}`, "error");
+  return !!error;
+}

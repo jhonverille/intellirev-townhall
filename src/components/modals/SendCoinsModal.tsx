@@ -30,8 +30,8 @@ export function SendCoinsModal() {
       return;
     }
     const transferAmount = Number(amount);
-    if (isNaN(transferAmount) || transferAmount <= 0) {
-      notify("Please enter a valid transfer amount.");
+    if (!Number.isInteger(transferAmount) || transferAmount < 1) {
+      notify("Enter a whole number of coins.", "error");
       return;
     }
     if (transferAmount > balance) {
@@ -40,17 +40,12 @@ export function SendCoinsModal() {
     }
 
     setIsSubmitting(true);
-    try {
-      await handleSendCoins(recipientId, transferAmount, note.trim());
-      // Reset form
+    if (await handleSendCoins(recipientId, transferAmount, note.trim())) {
       setRecipientId("");
       setAmount("");
       setNote("");
-    } catch (err: any) {
-      console.error(err);
-    } finally {
-      setIsSubmitting(false);
     }
+    setIsSubmitting(false);
   };
 
   const selectedRecipient = allUsers.find((u) => u.id === recipientId);
@@ -72,13 +67,14 @@ export function SendCoinsModal() {
               <p className="text-xs font-medium text-primary-600">Your Balance</p>
               <p className="text-xs text-muted mt-0.5">Available for transfer</p>
             </div>
-            <span className="text-2xl font-bold text-primary-700 tabular-nums">¢{balance.toLocaleString()}</span>
+            <span className="text-2xl font-bold text-primary-700 tabular-nums">{balance.toLocaleString()}¢</span>
           </div>
 
           {/* Recipient Selection */}
           <div>
-            <label className="block text-xs font-medium text-muted mb-1.5">Recipient *</label>
+            <label htmlFor="coins-to" className="block text-xs font-medium text-muted mb-1.5">Recipient *</label>
             <select
+              id="coins-to"
               required
               value={recipientId}
               onChange={(e) => setRecipientId(e.target.value)}
@@ -95,12 +91,14 @@ export function SendCoinsModal() {
 
           {/* Amount Input */}
           <div>
-            <label className="block text-xs font-medium text-muted mb-1.5">Amount (Coins) *</label>
+            <label htmlFor="coins-amount" className="block text-xs font-medium text-muted mb-1.5">Amount (Coins) *</label>
             <div className="relative">
               <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted font-semibold tabular-nums">¢</span>
               <input
+                id="coins-amount"
                 type="number"
                 min="1"
+                step="1"
                 max={balance}
                 required
                 placeholder="0"
@@ -118,8 +116,9 @@ export function SendCoinsModal() {
 
           {/* Note Input */}
           <div>
-            <label className="block text-xs font-medium text-muted mb-1.5">Personal Message</label>
+            <label htmlFor="coins-note" className="block text-xs font-medium text-muted mb-1.5">Personal Message</label>
             <textarea
+              id="coins-note"
               placeholder="e.g. Thanks for the help on the roadmap!"
               rows={3}
               value={note}
@@ -134,7 +133,7 @@ export function SendCoinsModal() {
             <div className="p-3 bg-canvas rounded-xl border border-edge text-xs text-fg-2 flex items-center justify-center gap-2 animate-in fade-in duration-200">
               <span className="font-semibold">You</span>
               <ArrowRight className="w-3.5 h-3.5 text-muted" />
-              <span className="font-semibold text-primary-600">¢{amount}</span>
+              <span className="font-semibold text-primary-600">{amount}¢</span>
               <ArrowRight className="w-3.5 h-3.5 text-muted" />
               <span className="font-semibold">{selectedRecipient.full_name}</span>
             </div>

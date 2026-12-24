@@ -2,13 +2,7 @@ import React from "react";
 import { Tv, Gamepad2, Sticker, Package } from "lucide-react";
 import type { ContentType } from "@/types";
 
-/**
- * Single source of truth for how a catalog item's type is presented.
- *
- * This used to be a `content_type === 'movie' ? <Tv/> : <Gamepad2/>` ternary duplicated across
- * four files, which meant every type added after movie/game silently rendered as a gamepad.
- * Add a new content_type here once and every surface picks it up.
- */
+/** Single source of truth for how a catalog item's type is presented. */
 export function contentTypeIcon(type: string | undefined, className = "w-4 h-4"): React.ReactNode {
   switch (type) {
     case "movie":

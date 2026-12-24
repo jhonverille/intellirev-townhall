@@ -1,121 +1,74 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
+import { Check, UserPlus, Users, X } from "lucide-react";
 import { useDashboard } from "@/context/DashboardContext";
-import { Users, UserPlus, Check, X } from "lucide-react";
-import { Profile } from "@/types";
+import { Avatar } from "@/components/ui/Avatar";
 import { ListSkeleton } from "@/components/ui/Skeleton";
+import type { Profile } from "@/types";
+
+/** Avatar, name and title; opens the profile. */
+function Person({ person }: { person?: Profile }) {
+  const { setSelectedProfile } = useDashboard();
+  if (!person) return null;
+  return (
+    <button type="button" onClick={() => setSelectedProfile(person)} className="group flex min-w-0 flex-1 items-center gap-2 text-left">
+      <Avatar src={person.avatar_url} name={person.full_name} size="sm" />
+      <span className="min-w-0">
+        <span className="block truncate text-xs font-semibold text-fg transition-colors group-hover:text-primary-600">{person.full_name}</span>
+        <span className="block truncate text-xs text-muted">{person.job_title || person.role}</span>
+      </span>
+    </button>
+  );
+}
 
 export function NetworkWidget() {
-  const {
-    user,
-    colleagues,
-    pendingRequests,
-    myConnections,
-    setSelectedProfile,
-    handleConnect,
-    handleAccept,
-    handleDecline,
-    isDataLoading,
-  } = useDashboard();
+  const { user, allUsers, connections, handleConnect, handleAccept, handleDecline, isDataLoading } = useDashboard();
+  const incoming = connections.filter((c) => c.status === "pending" && c.recipient_id === user?.id);
+  const accepted = connections.filter((c) => c.status === "accepted");
+  const suggestions = useMemo(() => {
+    const known = new Set(connections.flatMap((c) => [c.requester_id, c.recipient_id]));
+    return allUsers.filter((u) => !known.has(u.id)).slice(0, 3);
+  }, [allUsers, connections]);
+  const row = "flex items-center justify-between gap-2 rounded-xl p-2 transition-colors hover:bg-surface-2";
 
   return (
-    <div className="bg-surface rounded-2xl border border-edge shadow-sm overflow-hidden">
-      <div className="p-5 border-b border-edge-soft flex justify-between items-center bg-canvas/50">
-        <h3 className="font-semibold text-fg flex items-center gap-2 text-sm">
-          <Users className="w-4 h-4 text-primary-600" />
-          My Network
-        </h3>
-      </div>
-
-      <div className="p-4 space-y-4">
-        {pendingRequests.length > 0 && (
-          <div className="space-y-2 mb-4">
-            <p className="text-xs font-medium text-muted pl-1">Pending Requests</p>
-            {pendingRequests.map((req) => (
-              <div key={req.id} className="flex items-center justify-between bg-primary-50/50 border border-primary-100 p-2 rounded-xl">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 bg-surface border border-primary-100 rounded-full overflow-hidden flex items-center justify-center text-xs font-semibold text-primary-700">
-                    {req.requester.avatar_url
-                      ? <img src={req.requester.avatar_url} alt={req.requester.full_name || ""} className="w-full h-full object-cover" />
-                      : req.requester.full_name?.charAt(0)}
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-fg">{req.requester.full_name}</p>
-                    <p className="text-2xs text-muted">{req.requester.role}</p>
-                  </div>
-                </div>
+    <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-sm">
+      <h3 className="flex items-center gap-2 border-b border-edge-soft bg-canvas/50 p-5 text-sm font-semibold text-fg"><Users className="h-4 w-4 text-primary-600" aria-hidden /> My Network</h3>
+      <div className="space-y-4 p-4">
+        {incoming.length > 0 && (
+          <div className="space-y-2">
+            <p className="pl-1 text-xs font-medium text-muted">Waiting for your answer</p>
+            {incoming.map((c) => (
+              <div key={c.id} className="flex items-center justify-between gap-2 rounded-xl border border-primary-100 bg-primary-50/50 p-2">
+                <Person person={c.requester} />
                 <div className="flex gap-1">
-                  <button onClick={() => handleAccept(req.id)} className="p-1.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors">
-                    <Check className="w-3 h-3" />
-                  </button>
-                  <button onClick={() => handleDecline(req.id)} className="p-1.5 bg-surface-3 text-fg-2 rounded-lg hover:bg-edge transition-colors">
-                    <X className="w-3 h-3" />
-                  </button>
+                  <button type="button" onClick={() => handleAccept(c.id)} aria-label={`Accept ${c.requester?.full_name}`} title="Accept" className="rounded-lg bg-primary-600 p-2 text-white transition-colors hover:bg-primary-700"><Check className="h-3.5 w-3.5" aria-hidden /></button>
+                  <button type="button" onClick={() => handleDecline(c.id)} aria-label={`Decline ${c.requester?.full_name}`} title="Decline" className="rounded-lg bg-surface-3 p-2 text-fg-2 transition-colors hover:bg-edge"><X className="h-3.5 w-3.5" aria-hidden /></button>
                 </div>
               </div>
             ))}
           </div>
         )}
 
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-muted pl-1">Suggested Colleagues</p>
-          {colleagues.length === 0 && isDataLoading && <ListSkeleton rows={3} />}
-          {colleagues.length === 0 && !isDataLoading && (
-            <p className="py-2 pl-1 text-xs text-muted">No new suggestions right now.</p>
-          )}
-          {colleagues.map((colleague: Profile) => (
-            <div key={colleague.id} className="flex items-center justify-between p-2 hover:bg-surface-2 rounded-xl transition-colors border border-transparent hover:border-edge-soft">
-              <div
-                className="flex items-center gap-2 cursor-pointer group"
-                onClick={() => setSelectedProfile(colleague)}
-              >
-                <div className="w-8 h-8 bg-surface-2 border border-edge rounded-full overflow-hidden flex items-center justify-center text-xs font-semibold text-fg-2 group-hover:ring-2 group-hover:ring-primary-300 transition-all">
-                  {colleague.avatar_url
-                    ? <img src={colleague.avatar_url} alt={colleague.full_name || ""} className="w-full h-full object-cover" />
-                    : <span className="group-hover:text-primary-700">{colleague.full_name?.charAt(0)}</span>}
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-fg group-hover:text-primary-600 transition-colors">{colleague.full_name}</p>
-                  <p className="text-xs text-muted">{colleague.role}</p>
-                </div>
-              </div>
-              <button onClick={() => handleConnect(colleague.id)} className="text-primary-600 hover:bg-primary-50 p-1.5 rounded-lg transition-colors">
-                <UserPlus className="w-4 h-4" />
-              </button>
+        <div className="space-y-1">
+          <p className="pl-1 text-xs font-medium text-muted">Suggested colleagues</p>
+          {suggestions.length === 0 && (isDataLoading ? <ListSkeleton rows={3} /> : <p className="py-2 pl-1 text-xs text-muted">No new suggestions right now.</p>)}
+          {suggestions.map((person) => (
+            <div key={person.id} className={row}>
+              <Person person={person} />
+              <button type="button" onClick={() => handleConnect(person.id)} aria-label={`Connect with ${person.full_name}`} title="Connect" className="rounded-lg p-2 text-primary-600 transition-colors hover:bg-primary-50"><UserPlus className="h-4 w-4" aria-hidden /></button>
             </div>
           ))}
         </div>
 
-        {myConnections.length > 0 && (
-          <div className="pt-4 border-t border-edge-soft">
-            <p className="text-xs font-medium text-muted pl-1 mb-2">Connected ({myConnections.length})</p>
-            <div className="space-y-1">
-              {myConnections.map((conn) => {
-                const peer = conn.requester_id === user?.id ? conn.recipient : conn.requester;
-                return (
-                  <div
-                    key={conn.id}
-                    onClick={() => setSelectedProfile(peer)}
-                    className="flex items-center gap-2 p-2 hover:bg-surface-2 rounded-xl cursor-pointer border border-transparent hover:border-edge-soft transition-colors group"
-                  >
-                    <div className="w-8 h-8 bg-surface-2 border border-edge rounded-full overflow-hidden flex items-center justify-center text-xs font-semibold text-fg-2 group-hover:ring-2 group-hover:ring-primary-300 transition-all shrink-0">
-                      {peer?.avatar_url
-                        ? <img src={peer.avatar_url} alt={peer?.full_name || ""} className="w-full h-full object-cover" />
-                        : <span className="group-hover:text-primary-700">{peer?.full_name?.charAt(0)}</span>}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-fg group-hover:text-primary-600 transition-colors truncate">{peer?.full_name}</p>
-                      <p className="text-xs text-muted truncate">{peer?.job_title || peer?.role}</p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+        {accepted.length > 0 && (
+          <div className="border-t border-edge-soft pt-4">
+            <p className="mb-1 pl-1 text-xs font-medium text-muted">Connected ({accepted.length})</p>
+            {accepted.map((c) => <div key={c.id} className={row}><Person person={c.requester_id === user?.id ? c.recipient : c.requester} /></div>)}
           </div>
         )}
-
       </div>
-    </div>
+    </section>
   );
 }

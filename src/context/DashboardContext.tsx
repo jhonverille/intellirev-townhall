@@ -1,176 +1,132 @@
 "use client";
 
 import React, { createContext, useContext } from "react";
-import { Profile, Post, Perk, Department, DepartmentMember, LedgerLog, Notification, Comment, UserBadge, ReactionSummary } from "@/types";
+import type {
+  Profile, Post, Perk, Department, DepartmentMember, LedgerLog, Notification, Comment, UserBadge,
+  ReactionSummary, InventoryItem, Connection,
+} from "@/types";
 import type { User } from "@supabase/supabase-js";
 
 export type ActiveTab = 'feed' | 'feed_popular' | 'saved_posts' | 'profile' | 'departments' | 'wallet';
 
+/** What people may change about themselves. Name, job title and department are set by admins. */
+export interface ProfileForm {
+  bio: string;
+  location: string;
+  skills: string;
+  interests: string;
+}
+
+/** Everything the dashboard shares with its parts. State and handlers live in src/app/page.tsx. */
 export interface DashboardContextValue {
-  // Auth
   user: User | null;
   profile: Profile | null;
+  isAdmin: boolean;
   balance: number;
-  setBalance: (b: number) => void;
+  allUsers: Profile[];                     // every other active employee
+  activeTab: ActiveTab;
+  setActiveTab: (tab: ActiveTab) => void;
+  appFeatures: Record<string, boolean>;
+  /** True until the first load of perks, colleagues and wallet has finished. */
+  isDataLoading: boolean;
+  handleLogout: () => Promise<void>;
 
   // Feed
   posts: Post[];
-  setPosts: React.Dispatch<React.SetStateAction<Post[]>>;
+  isFeedLoading: boolean;
+  hasFeedFailed: boolean;
+  hasMorePosts: boolean;
+  isLoadingMorePosts: boolean;
+  loadMorePosts: () => Promise<void>;
   newPostContent: string;
   setNewPostContent: (v: string) => void;
   newPostImage: File | null;
   setNewPostImage: (v: File | null) => void;
   isPosting: boolean;
-  activeTab: ActiveTab;
-  setActiveTab: (tab: ActiveTab) => void;
+  handleCreatePost: () => Promise<void>;
+  /** Both resolve to whether it worked, so the caller can keep the text when it did not. */
+  handleEditPost: (post: Post, text: string) => Promise<boolean>;
+  handleShare: (post: Post, comment: string) => Promise<boolean>;
+  handleDeletePost: (post: Post) => Promise<void>;
   savedPostIds: Set<string>;
-  setSavedPostIds: (s: Set<string>) => void;
+  handleToggleSave: (postId: string) => Promise<void>;
   likedPostIds: Set<string>;
-  setLikedPostIds: (s: Set<string>) => void;
-  likedCommentIds: Set<string>;
-  setLikedCommentIds: (s: Set<string>) => void;
-  sharedPostIds: Set<string>;
-  setSharedPostIds: (s: Set<string>) => void;
-  expandedPosts: Set<string>;
-  setExpandedPosts: (s: Set<string>) => void;
-
-  // Post interactions
-  expandedComments: Record<string, Comment[]>;
-  setExpandedComments: React.Dispatch<React.SetStateAction<Record<string, Comment[]>>>;
-  commentInputs: Record<string, string>;
-  setCommentInputs: React.Dispatch<React.SetStateAction<Record<string, string>>>;
-  isCommentLoading: Record<string, boolean>;
+  handleLike: (postId: string) => Promise<void>;
   shareModalPost: Post | null;
   setShareModalPost: (p: Post | null) => void;
-  viewImagePost: Post | null;
-  setViewImagePost: (p: Post | null) => void;
-  isSharingPost: boolean;
-  setIsSharingPost: (v: boolean) => void;
-  replyingToCommentId: string | null;
-  setReplyingToCommentId: (v: string | null) => void;
+  viewPost: Post | null;
+  setViewPost: (p: Post | null) => void;
+  openPostById: (postId: string) => Promise<void>;
 
-  // Handlers
-  handleCreatePost: () => Promise<void>;
-  handleLike: (postId: string) => Promise<void>;
-  handleToggleSave: (postId: string) => Promise<void>;
-  handleShare: (postId: string, shareText?: string) => Promise<void>;
-  toggleComments: (postId: string) => Promise<void>;
-  handlePostComment: (postId: string, parentCommentId?: string) => Promise<void>;
+  // Comments
+  comments: Record<string, Comment[]>;     // postId -> top-level comments with their replies
+  loadComments: (postId: string) => Promise<void>;
+  commentInputs: Record<string, string>;   // postId or parent comment id -> text being written
+  setCommentInputs: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  handlePostComment: (postId: string, parentCommentId?: string) => Promise<boolean>;
+  handleDeleteComment: (comment: Comment) => Promise<void>;
+  likedCommentIds: Set<string>;
   handleCommentLike: (commentId: string, postId: string) => Promise<void>;
-  handleEditPost: (postId: string, newContent: string) => Promise<void>;
-  handleDeletePost: (postId: string) => Promise<void>;
+
+  // Sticker reactions
+  myReactions: Record<string, string[]>;            // postId -> content_ids of the stickers I reacted with
+  postReactions: Record<string, ReactionSummary[]>; // postId -> aggregated breakdown
+  stickerCatalog: Perk[];
+  isReacting: string | null;                        // postId currently being reacted to
+  /** Toggles the sticker on the post: adds it if absent, removes it if present. */
+  handleReact: (postId: string, sticker: Perk) => Promise<void>;
 
   // Profile
-  isEditingProfile: boolean;
-  setIsEditingProfile: (v: boolean) => void;
-  profileForm: {
-    full_name: string;
-    department: string;
-    bio: string;
-    job_title: string;
-    location: string;
-    skills: string;
-    interests: string;
-  };
-  setProfileForm: React.Dispatch<React.SetStateAction<any>>;
+  profileForm: ProfileForm | null;         // null unless the profile is being edited
+  setProfileForm: (f: ProfileForm | null) => void;
   handleUpdateProfile: () => Promise<void>;
   handleAvatarUpload: (file: File) => Promise<void>;
-  myConnections: any[];
-  setMyConnections: (v: any[]) => void;
+  myBadges: UserBadge[];
+  handleSetFeaturedBadge: (badgeId: string | null) => Promise<void>;
 
   // Network
-  colleagues: any[];
-  setColleagues: (v: any[]) => void;
-  pendingRequests: any[];
-  setPendingRequests: (v: any[]) => void;
+  connections: Connection[];               // mine, both ways, pending and accepted
   selectedProfile: Profile | null;
   setSelectedProfile: (p: Profile | null) => void;
   handleConnect: (id: string) => Promise<void>;
   handleAccept: (connId: string) => Promise<void>;
   handleDecline: (connId: string) => Promise<void>;
 
-  // Marketplace / Perks
+  // Perks and wallet
   perks: Perk[];
-  purchases: string[];
-  setPurchases: (v: string[]) => void;
-  exchangeItems: any[];
-  setExchangeItems: (v: any[]) => void;
-  isPurchasing: string | null;
+  hasMorePerks: boolean;
+  isLoadingMorePerks: boolean;
+  loadMorePerks: () => Promise<void>;
+  myInventory: InventoryItem[];
+  perkLinks: Record<string, string>;       // only for perks this user owns
+  selectedPerk: Perk | null;
+  setSelectedPerk: (p: Perk | null) => void;
+  isPurchasing: boolean;
   handlePurchase: (perk: Perk) => Promise<void>;
   transactions: LedgerLog[];
-  allTransactions: LedgerLog[];
-  allUsers: Profile[];
   isSendCoinsModalOpen: boolean;
   setIsSendCoinsModalOpen: (v: boolean) => void;
-  handleSendCoins: (recipientId: string, amount: number, note: string) => Promise<void>;
-  isListExchangeItemModalOpen: boolean;
-  setIsListExchangeItemModalOpen: (v: boolean) => void;
-  handleListInventoryItem: (contentId: string, price: number) => Promise<void>;
-  isBuyingItem: string | null;
-  handleBuyExchangeItem: (item: any) => Promise<void>;
-  myInventory: any[];
-  myBadges: UserBadge[];
-  handleSetFeaturedBadge: (badgeId: string | null) => Promise<void>;
-
-  // Sticker reactions
-  myReactions: Record<string, string[]>;           // postId -> content_ids of the stickers I reacted with
-  postReactions: Record<string, ReactionSummary[]>; // postId -> aggregated breakdown
-  stickerCatalog: Perk[];                           // every sticker; all are free to react with
-  isReacting: string | null;                        // postId currently being reacted to
-  /** Toggles the sticker on the post: adds it if absent, removes it if present. */
-  handleReact: (postId: string, sticker: Perk) => Promise<void>;
+  handleSendCoins: (recipientId: string, amount: number, note: string) => Promise<boolean>;
 
   // Departments
   departments: Department[];
   myMembership: DepartmentMember | null;
-  setMyMembership: (v: DepartmentMember | null) => void;
-  myPendingDeptRequest: any;
-  setMyPendingDeptRequest: (v: any) => void;
+  myPendingDeptRequest: DepartmentMember | null;
   selectedDept: Department | null;
-  setSelectedDept: (d: Department | null) => void;
   deptMembers: DepartmentMember[];
   isDeptLoading: boolean;
-  handleOpenDept: (dept: Department) => Promise<void>;
+  /** Opens a department, or the list when given null. */
+  handleOpenDept: (deptId: string | null) => Promise<void>;
   handleJoinRequest: (deptId: string) => Promise<void>;
+  /** Leaves my department, or withdraws my request while it is still pending. */
   handleLeaveDept: () => Promise<void>;
   handleApproveMember: (memberId: string) => Promise<void>;
-  handleRemoveMember: (memberId: string) => Promise<void>;
-
-  // Navigation
-  appFeatures: Record<string, boolean>;
-  expandedMenus: Record<string, boolean>;
-  setExpandedMenus: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
+  handleRemoveMember: (member: DepartmentMember) => Promise<void>;
 
   // Notifications
   notifications: Notification[];
-  unreadCount: number;
   markAllNotificationsAsRead: () => Promise<void>;
-
-  // Search
-  searchQuery: string;
-  setSearchQuery: (v: string) => void;
-  isSearchOpen: boolean;
-  setIsSearchOpen: (v: boolean) => void;
-  searchResults: { profiles: any[]; posts: any[]; perks: any[]; marketplace: any[] };
-  isSearching: boolean;
-
-  // Pagination — Posts
-  postsPage: number;
-  hasMorePosts: boolean;
-  /** True while the initial dashboard data (posts, perks, colleagues…) is being fetched. */
-  isDataLoading: boolean;
-  isLoadingMorePosts: boolean;
-  loadMorePosts: () => Promise<void>;
-
-  // Pagination — Perks
-  perksPage: number;
-  hasMorePerks: boolean;
-  isLoadingMorePerks: boolean;
-  loadMorePerks: () => Promise<void>;
-
-  // Misc
-  handleLogout: () => Promise<void>;
-  fetchProfile: (userId: string) => Promise<void>;
+  handleNotificationClick: (n: Notification) => Promise<void>;
 }
 
 export const DashboardContext = createContext<DashboardContextValue | null>(null);

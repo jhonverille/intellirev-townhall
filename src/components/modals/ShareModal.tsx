@@ -1,117 +1,51 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
+import { Share2 } from "lucide-react";
 import { useDashboard } from "@/context/DashboardContext";
-import { Share2, History } from "lucide-react";
-import { Modal } from "@/components/ui/Modal";
-import { supabase } from "@/lib/supabase";
-import { POST_SELECT } from "@/lib/queries";
 import { StickerText } from "@/components/StickerText";
-
-import { notify } from "@/lib/notify";
+import { Avatar } from "@/components/ui/Avatar";
+import { Modal } from "@/components/ui/Modal";
 
 export function ShareModal() {
-  const {
-    user,
-    shareModalPost,
-    setShareModalPost,
-    isSharingPost,
-    setIsSharingPost,
-    handleShare,
-    setPosts,
-  } = useDashboard();
-
-  const [shareComment, setShareComment] = React.useState("");
-
+  const { shareModalPost, setShareModalPost, handleShare } = useDashboard();
+  const [comment, setComment] = useState("");
+  const [isSharing, setIsSharing] = useState(false);
   if (!shareModalPost) return null;
+  const original = shareModalPost.shared_post ?? shareModalPost;
 
-  const handleShareToFeed = async () => {
-    if (!shareModalPost?.id) {
-      notify("Unable to find post ID. Please try again.");
-      return;
-    }
-    setIsSharingPost(true);
-    try {
-      const { data: newPost, error: insertError } = await supabase
-        .from("posts")
-        .insert({
-          author_id: user!.id,
-          content: shareModalPost.content || "",
-          shared_post_id: shareModalPost.id,
-          share_comment: shareComment.trim() || null,
-        })
-        .select(POST_SELECT)
-        .single();
-
-      if (!insertError && newPost) {
-        // Functional update: handleShare has just bumped shares_count, and a
-        // spread of the captured `posts would overwrite that change.
-        setPosts((prev) => [newPost as any, ...prev]);
-        await handleShare(shareModalPost.id);
-      } else {
-        notify("Failed to share post: " + insertError?.message);
-      }
-    } catch (err: any) {
-      notify("An error occurred while sharing: " + err.message);
-    } finally {
-      setIsSharingPost(false);
+  const share = async () => {
+    setIsSharing(true);
+    if (await handleShare(shareModalPost, comment.trim())) {
       setShareModalPost(null);
-      setShareComment("");
+      setComment("");
     }
+    setIsSharing(false);
   };
 
   return (
-    <Modal onClose={() => setShareModalPost(null)} labelledBy="share-post-title" size="md" className="overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center px-6 py-4 pr-14 border-b border-edge-soft">
-          <h3 id="share-post-title" className="text-lg font-semibold text-fg flex items-center gap-2">
-            <Share2 className="w-5 h-5 text-primary-600" aria-hidden /> Share Post
-          </h3>
-        </div>
-
-        {/* Post Preview */}
-        <div className="px-6 py-4 border-b border-edge-soft bg-canvas mx-6 mt-4 rounded-2xl">
-          <div className="flex items-center gap-2 mb-2">
-            <div className="w-7 h-7 bg-primary-100 rounded-lg flex items-center justify-center text-2xs font-semibold text-primary-700">
-              {shareModalPost.author?.full_name?.charAt(0)}
-            </div>
-            <p className="text-xs font-semibold text-fg-2">{shareModalPost.author?.full_name}</p>
+    <Modal onClose={() => setShareModalPost(null)} labelledBy="share-post-title">
+      <div className="border-b border-edge-soft px-6 py-4 pr-14">
+        <h3 id="share-post-title" className="flex items-center gap-2 text-lg font-semibold text-fg"><Share2 className="h-5 w-5 text-primary-600" aria-hidden /> Share post</h3>
+      </div>
+      <div className="space-y-4 p-6">
+        <div className="rounded-2xl border border-edge-soft bg-canvas px-5 py-4">
+          <div className="mb-2 flex items-center gap-2">
+            <Avatar src={original.author?.avatar_url} name={original.author?.full_name} size="sm" />
+            <p className="text-xs font-semibold text-fg-2">{original.author?.full_name}</p>
           </div>
-          <p className="text-sm text-fg-2 line-clamp-3 leading-relaxed"><StickerText text={shareModalPost.content} /></p>
+          <p className="line-clamp-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-fg-2">
+            {original.content ? <StickerText text={original.content} /> : original.image_url ? "A picture" : ""}
+          </p>
         </div>
-
-        {/* Comment Field */}
-        <div className="px-6 pt-4">
-          <p className="text-xs font-medium text-muted mb-2">Add a comment (optional)</p>
-          <textarea
-            value={shareComment}
-            onChange={(e) => setShareComment(e.target.value)}
-            rows={3}
-            placeholder="Say something about this post..."
-            className="w-full bg-canvas border border-edge rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none"
-          />
-        </div>
-
-        {/* Actions */}
-        <div className="px-6 py-4 flex gap-3">
-          <button
-            disabled={isSharingPost}
-            onClick={handleShareToFeed}
-            className={`flex-1 ${
-              isSharingPost ? "bg-faint cursor-not-allowed" : "bg-primary-600 hover:bg-primary-700"
-            } text-white py-2.5 rounded-xl text-sm font-semibold transition-all shadow-sm active:scale-95 flex items-center justify-center gap-2`}
-          >
-            {isSharingPost ? (
-              <span className="flex items-center gap-2">
-                <History className="w-4 h-4 animate-spin" /> Processing...
-              </span>
-            ) : (
-              <>
-                <Share2 className="w-4 h-4" /> Share to Feed
-              </>
-            )}
-          </button>
-        </div>
+        <label className="block text-xs font-medium text-muted">
+          Add a comment (optional)
+          <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={3} maxLength={1000} placeholder="Say something about this post…" className="mt-2 w-full resize-none rounded-xl border border-edge bg-canvas px-4 py-3 text-sm font-normal text-fg focus:outline-none focus:ring-2 focus:ring-primary-500" />
+        </label>
+        <button type="button" onClick={share} disabled={isSharing} className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary-600 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-primary-700 active:scale-95 disabled:opacity-60">
+          <Share2 className="h-4 w-4" aria-hidden /> {isSharing ? "Sharing…" : "Share to feed"}
+        </button>
+      </div>
     </Modal>
   );
 }
