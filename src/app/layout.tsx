@@ -8,7 +8,7 @@ const geist = Geist({ subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
   title: "Townhall - Internal Employee Network",
-  description: "Advanced internal network and marketplace for modern companies.",
+  description: "The company's internal network: news, people, departments and perks.",
 };
 
 // Applies the saved theme before first paint so dark mode doesn't flash white.

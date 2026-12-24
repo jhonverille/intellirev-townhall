@@ -9,7 +9,7 @@ import { BadgeChip } from "@/components/UserName";
 import type { UserBadge } from "@/types";
 
 export function ProfileModal() {
-  const { user, selectedProfile, setSelectedProfile, myConnections, pendingRequests, handleConnect } = useDashboard();
+  const { user, selectedProfile, setSelectedProfile, connections, handleConnect, handleAccept } = useDashboard();
 
   // Badges are fetched per modal open rather than joined onto every profile query —
   // it's user-initiated and modal-scoped, so one extra query is cheaper than widening
@@ -34,12 +34,9 @@ export function ProfileModal() {
 
   if (!selectedProfile) return null;
 
-  const isConnected = myConnections.find(
-    (c) => c.requester_id === selectedProfile.id || c.recipient_id === selectedProfile.id
-  );
-  const isPending = pendingRequests.find(
-    (r) => r.requester_id === selectedProfile.id || r.recipient_id === selectedProfile.id
-  );
+  const isMe = selectedProfile.id === user?.id;
+  const connection = isMe ? undefined : connections.find((c) => c.requester_id === selectedProfile.id || c.recipient_id === selectedProfile.id);
+  const askedMe = connection?.status === "pending" && connection.recipient_id === user?.id;
 
   return (
     <Modal
@@ -122,28 +119,26 @@ export function ProfileModal() {
             <div>
               <p className="text-xs text-muted font-medium mb-1">Bio</p>
               <p className="text-xs font-medium text-fg-2 leading-relaxed">
-                {selectedProfile.bio || "Employee details will be updated soon."}
+                {selectedProfile.bio || "No bio yet."}
               </p>
             </div>
           </div>
 
           {/* Action Button */}
-          {selectedProfile.id !== user?.id && !isConnected && !isPending && (
+          {!isMe && (!connection || askedMe) && (
             <button
-              onClick={() => {
-                handleConnect(selectedProfile.id);
-                setSelectedProfile(null);
-              }}
+              type="button"
+              onClick={() => (connection ? handleAccept(connection.id) : handleConnect(selectedProfile.id))}
               className="mt-6 w-full py-3 bg-primary-600 text-white font-semibold rounded-xl hover:bg-primary-700 shadow-lg shadow-primary-600/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
             >
               <UserPlus className="w-4 h-4" />
-              CONNECT
+              {askedMe ? "Accept request" : "Connect"}
             </button>
           )}
-          {isConnected && (
+          {connection && !askedMe && (
             <div className="mt-6 w-full py-3 bg-surface-2 text-muted font-semibold rounded-xl border border-edge flex items-center justify-center gap-2 cursor-default">
               <Check className="w-4 h-4" />
-              CONNECTED
+              {connection.status === "accepted" ? "Connected" : "Request sent"}
             </div>
           )}
         </div>

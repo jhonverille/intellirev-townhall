@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 
 const MEDALS = ["text-amber-500", "text-slate-400", "text-amber-700"];
 
-/** Top coin holders. Replaces the sidebar balance card, which duplicated the wallet widget. */
+/** Top coin holders. */
 export function LeaderboardWidget() {
   const { allUsers, profile, user, setSelectedProfile, isDataLoading } = useDashboard();
 
@@ -63,7 +63,7 @@ export function LeaderboardWidget() {
                       </span>
                       <span className="block truncate text-xs text-muted">{u.job_title || u.role}</span>
                     </span>
-                    <span className="text-sm font-semibold tabular-nums text-fg">¢{Number(u.balance).toLocaleString()}</span>
+                    <span className="text-sm font-semibold tabular-nums text-fg">{Number(u.balance).toLocaleString()}¢</span>
                   </button>
                 </li>
               );

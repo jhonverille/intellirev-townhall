@@ -31,7 +31,6 @@ export interface UserBadge {
 
 export interface Profile {
   id: string;
-  email: string;
   role: 'employee' | 'admin';
   featured_badge_id?: string | null;
   featured_badge?: Badge | null;
@@ -40,6 +39,7 @@ export interface Profile {
   department?: string;
   balance: number;
   is_active: boolean;
+  approved_at?: string | null;  // null until an admin first switches the account on
   location?: string;
   skills?: string;
   interests?: string;
@@ -50,16 +50,17 @@ export interface Profile {
 export interface Post {
   id: string;
   author_id: string;
-  content: string;
-  image_url?: string;
+  content: string | null;       // always null on a share: the original's text is never copied
+  image_url?: string | null;
   created_at: string;
   likes_count: number;
   comments_count: number;
   shares_count: number;
   author?: Profile;
-  shared_post_id?: string;
-  shared_post?: Post;
-  share_comment?: string;
+  is_share: boolean;            // stays true after the original is deleted
+  shared_post_id?: string | null;
+  shared_post?: Post | null;
+  share_comment?: string | null;
 }
 
 export interface Comment {
@@ -85,18 +86,24 @@ export interface Perk {
   content_type: ContentType;
   thumbnail_url?: string;
   shortcode?: string | null;  // stickers only: the :name: used to type it inline
-  transferable?: boolean; // false = recognition item, may never be listed for resale
   created_at: string;
 }
 
 /** A row from `user_inventory` joined with its catalog item. */
 export interface InventoryItem {
-  id?: string;            // absent on optimistic client-side patches — key on content_id instead
   user_id: string;
   content_id: string;
   acquired_at?: string;
-  acquired_from?: string | null;  // null = bought from the company, not resold
   content?: Perk;
+}
+
+export interface Connection {
+  id: string;
+  requester_id: string;
+  recipient_id: string;
+  status: 'pending' | 'accepted';
+  requester?: Profile;
+  recipient?: Profile;
 }
 
 export interface Department {
@@ -113,9 +120,7 @@ export interface DepartmentMember {
   department_id: string;
   user_id: string;
   role: 'head' | 'member';
-  status: 'pending' | 'approved' | 'accepted';
-  created_at: string;
-  profiles?: Profile;
+  status: 'pending' | 'accepted';
   department?: Department;
   user?: Profile;
 }
@@ -127,15 +132,6 @@ export interface LedgerLog {
   transaction_type: string;
   description: string;
   created_at: string;
-}
-
-export interface PlatformFeature {
-  id: string;
-  key: string;
-  is_active: boolean;
-  label: string;
-  category: string;
-  description?: string;
 }
 
 export interface Notification {

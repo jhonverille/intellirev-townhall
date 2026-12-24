@@ -18,6 +18,9 @@ interface ModalProps {
   showClose?: boolean;
 }
 
+// Dialogs can open on top of each other (sharing from an open post); Escape closes only the top one.
+const openModals: symbol[] = [];
+
 const sizes = { sm: "max-w-sm", md: "max-w-md", lg: "max-w-2xl", xl: "max-w-4xl" };
 
 /**
@@ -33,8 +36,10 @@ export function Modal({ onClose, children, label, labelledBy, size = "md", class
   onCloseRef.current = onClose;
 
   useEffect(() => {
+    const id = Symbol();
+    openModals.push(id);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCloseRef.current();
+      if (e.key === "Escape" && openModals[openModals.length - 1] === id) onCloseRef.current();
     };
     document.addEventListener("keydown", onKey);
     const prevOverflow = document.body.style.overflow;
@@ -45,6 +50,7 @@ export function Modal({ onClose, children, label, labelledBy, size = "md", class
     );
     (first ?? panelRef.current)?.focus();
     return () => {
+      openModals.splice(openModals.indexOf(id), 1);
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prevOverflow;
     };

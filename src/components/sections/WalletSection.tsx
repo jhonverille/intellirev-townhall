@@ -2,21 +2,21 @@
 
 import React from "react";
 import { useDashboard } from "@/context/DashboardContext";
-import { Wallet, ArrowUpRight, ArrowDownLeft, Coins, Calendar, ChevronRight } from "lucide-react";
+import { Wallet, ArrowUpRight, ArrowDownLeft, Coins, Calendar } from "lucide-react";
 
 export function WalletSection() {
   const {
     balance,
-    allTransactions,
+    transactions,
     setIsSendCoinsModalOpen,
   } = useDashboard();
 
   // Calculate statistics
-  const totalCredits = allTransactions
+  const totalCredits = transactions
     .filter((t) => t.amount > 0)
     .reduce((sum, t) => sum + Number(t.amount), 0);
 
-  const totalDebits = allTransactions
+  const totalDebits = transactions
     .filter((t) => t.amount < 0)
     .reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
 
@@ -31,7 +31,7 @@ export function WalletSection() {
             </span>
             Wallet
           </h2>
-          <p className="text-muted text-sm">Manage your HR Coins, send tokens to colleagues, and view transactions.</p>
+          <p className="text-muted text-sm">Send coins to colleagues and see where yours came from.</p>
         </div>
         <button
           onClick={() => setIsSendCoinsModalOpen(true)}
@@ -47,8 +47,7 @@ export function WalletSection() {
         <div className="bg-brand-gradient rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
           <div className="relative z-10 space-y-1">
             <p className="text-primary-100 text-xs font-medium opacity-85">Available Balance</p>
-            <h3 className="text-4xl font-bold tabular-nums">¢{balance.toLocaleString()}</h3>
-            <p className="text-primary-200 text-2xs pt-4">Earned from HR activities & engagement</p>
+            <h3 className="text-4xl font-bold tabular-nums">{balance.toLocaleString()}¢</h3>
           </div>
           <div className="absolute right-0 bottom-0 opacity-10 transform translate-x-4 translate-y-4">
             <Wallet className="w-32 h-32" />
@@ -62,7 +61,7 @@ export function WalletSection() {
           </div>
           <div className="min-w-0">
             <p className="text-muted text-xs font-medium">Total Received</p>
-            <h4 className="text-2xl font-bold text-fg tabular-nums mt-0.5">¢{totalCredits.toLocaleString()}</h4>
+            <h4 className="text-2xl font-bold text-fg tabular-nums mt-0.5">{totalCredits.toLocaleString()}¢</h4>
           </div>
         </div>
 
@@ -73,7 +72,7 @@ export function WalletSection() {
           </div>
           <div className="min-w-0">
             <p className="text-muted text-xs font-medium">Total Spent</p>
-            <h4 className="text-2xl font-bold text-fg tabular-nums mt-0.5">¢{totalDebits.toLocaleString()}</h4>
+            <h4 className="text-2xl font-bold text-fg tabular-nums mt-0.5">{totalDebits.toLocaleString()}¢</h4>
           </div>
         </div>
       </div>
@@ -81,14 +80,13 @@ export function WalletSection() {
       {/* Transaction History Ledger */}
       <div className="bg-surface rounded-2xl border border-edge shadow-sm overflow-hidden">
         <div className="p-5 border-b border-edge-soft bg-canvas/30">
-          <h3 className="font-semibold text-fg text-sm">Full Transaction Ledger</h3>
-          <p className="text-xs text-muted font-medium mt-0.5">Audit log of your earnings & transfers</p>
+          <h3 className="font-semibold text-fg text-sm">Transaction history</h3>
         </div>
         <div className="overflow-x-auto">
-          {allTransactions.length === 0 ? (
+          {transactions.length === 0 ? (
             <div className="p-12 text-center text-muted">
               <Coins className="w-10 h-10 mx-auto mb-3 opacity-20" />
-              <p className="text-xs font-medium">No transactions logged yet.</p>
+              <p className="text-xs font-medium">No transactions yet.</p>
             </div>
           ) : (
             <table className="w-full text-left border-collapse">
@@ -101,7 +99,7 @@ export function WalletSection() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-edge-soft">
-                {allTransactions.map((tx) => (
+                {transactions.map((tx) => (
                   <tr key={tx.id} className="hover:bg-surface-2/50 transition-colors">
                     <td className="p-4">
                       <p className="text-sm font-semibold text-fg">{tx.description}</p>
@@ -112,7 +110,7 @@ export function WalletSection() {
                           ? "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-100 dark:border-emerald-500/30" 
                           : "bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-400 border-red-100 dark:border-red-500/30"
                       }`}>
-                        {tx.transaction_type}
+                        <span className="capitalize">{tx.transaction_type.replace(/_/g, " ")}</span>
                       </span>
                     </td>
                     <td className="p-4 text-xs text-muted font-medium">

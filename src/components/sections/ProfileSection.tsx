@@ -33,6 +33,7 @@ import { contentTypeIcon, contentTypeLabel, CONTENT_TYPES } from "@/lib/contentT
 import { BadgeChip } from "@/components/UserName";
 import { Avatar } from "@/components/ui/Avatar";
 import { Skeleton } from "@/components/ui/Skeleton";
+import type { InventoryItem } from "@/types";
 
 type Tab = "about" | "collection" | "connections" | "activity" | "account";
 
@@ -50,7 +51,7 @@ interface RecentPost {
   created_at: string;
   likes_count: number;
   comments_count: number;
-  shared_post_id: string | null;
+  is_share: boolean;
 }
 
 const fieldClass =
@@ -92,24 +93,23 @@ export function ProfileSection() {
     profile,
     user,
     balance,
-    isEditingProfile,
-    setIsEditingProfile,
     profileForm,
     setProfileForm,
     handleUpdateProfile,
     handleAvatarUpload,
-    fetchProfile,
-    myConnections,
+    connections,
     setSelectedProfile,
     myInventory,
-    exchangeItems,
     myBadges,
     handleSetFeaturedBadge,
-    allTransactions,
+    transactions,
     handleLogout,
     setActiveTab,
+    setSelectedPerk,
   } = useDashboard();
 
+  const isEditingProfile = profileForm !== null;
+  const myConnections = connections.filter((c) => c.status === "accepted");
   const [tab, setTab] = useState<Tab>("about");
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
@@ -127,7 +127,7 @@ export function ProfileSection() {
         supabase.from("posts").select("id", { count: "exact", head: true }).eq("author_id", user.id),
         supabase
           .from("posts")
-          .select("id, content, created_at, likes_count, comments_count, shared_post_id")
+          .select("id, content, created_at, likes_count, comments_count, is_share")
           .eq("author_id", user.id)
           .order("created_at", { ascending: false })
           .limit(5),
@@ -145,7 +145,6 @@ export function ProfileSection() {
   const completeness = useMemo(() => {
     const checks: { key: string; label: string; done: boolean }[] = [
       { key: "avatar", label: "Add a photo", done: !!profile?.avatar_url },
-      { key: "title", label: "Add your job title", done: !!profile?.job_title },
       { key: "location", label: "Add your location", done: !!profile?.location },
       { key: "bio", label: "Write a short bio", done: !!profile?.bio },
       { key: "skills", label: "List your skills", done: !!profile?.skills },
@@ -156,7 +155,7 @@ export function ProfileSection() {
   }, [profile]);
 
   const groupedInventory = useMemo(() => {
-    const groups = new Map<string, any[]>();
+    const groups = new Map<string, InventoryItem[]>();
     for (const item of myInventory) {
       const type = item.content?.content_type ?? "other";
       if (!groups.has(type)) groups.set(type, []);
@@ -166,11 +165,6 @@ export function ProfileSection() {
     return Array.from(groups.entries()).sort((a, b) => order.indexOf(a[0] as any) - order.indexOf(b[0] as any));
   }, [myInventory]);
 
-  const listedContentIds = useMemo(
-    () => new Set(exchangeItems.filter((i: any) => i.seller_id === user?.id).map((i: any) => i.content_id)),
-    [exchangeItems, user?.id]
-  );
-
   const save = async () => {
     setIsSaving(true);
     try {
@@ -179,13 +173,13 @@ export function ProfileSection() {
       setIsSaving(false);
     }
   };
-  const cancelEdit = () => {
-    setIsEditingProfile(false);
-    if (user?.id) fetchProfile(user.id); // restores the form from the saved profile
+  const startEdit = () => {
+    setProfileForm({ bio: profile?.bio ?? "", location: profile?.location ?? "", skills: profile?.skills ?? "", interests: profile?.interests ?? "" });
+    setTab("about");
   };
 
   const stats = [
-    { label: "Coins", value: `¢${balance.toLocaleString()}`, icon: Coins, tint: "bg-primary-50 text-primary-600", onClick: () => setActiveTab("wallet") },
+    { label: "Coins", value: `${balance.toLocaleString()}¢`, icon: Coins, tint: "bg-primary-50 text-primary-600", onClick: () => setActiveTab("wallet") },
     { label: "Connections", value: myConnections.length, icon: Users, tint: "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400", onClick: () => setTab("connections") },
     { label: "Posts", value: postCount, icon: MessageCircle, tint: "bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-400", onClick: () => setTab("activity") },
     { label: "Badges", value: myBadges.length, icon: Trophy, tint: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400", onClick: () => setTab("about") },
@@ -258,7 +252,7 @@ export function ProfileSection() {
             <div className="flex gap-2 sm:pb-1">
               {isEditingProfile ? (
                 <>
-                  <button type="button" onClick={cancelEdit} disabled={isSaving} className="rounded-xl border border-edge bg-surface px-4 py-2 text-sm font-medium text-fg-2 transition-colors hover:bg-surface-2 disabled:opacity-50">
+                  <button type="button" onClick={() => setProfileForm(null)} disabled={isSaving} className="rounded-xl border border-edge bg-surface px-4 py-2 text-sm font-medium text-fg-2 transition-colors hover:bg-surface-2 disabled:opacity-50">
                     Cancel
                   </button>
                   <button type="button" onClick={save} disabled={isSaving} className="flex items-center gap-1.5 rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-700 disabled:opacity-60">
@@ -269,7 +263,7 @@ export function ProfileSection() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => { setIsEditingProfile(true); setTab("about"); }}
+                  onClick={startEdit}
                   className="flex items-center gap-1.5 rounded-xl border border-edge bg-surface px-4 py-2 text-sm font-medium text-fg transition-colors hover:bg-surface-2"
                 >
                   <Pencil className="h-4 w-4" aria-hidden /> Edit profile
@@ -332,7 +326,7 @@ export function ProfileSection() {
         <section className="rounded-2xl border border-primary-100 bg-primary-50/60 p-4 dark:border-primary-200/40">
           <div className="flex items-center justify-between gap-4">
             <p className="text-sm font-medium text-fg">Your profile is {completeness.percent}% complete</p>
-            <button type="button" onClick={() => { setIsEditingProfile(true); setTab("about"); }} className="text-sm font-semibold text-primary-700 hover:underline">
+            <button type="button" onClick={startEdit} className="text-sm font-semibold text-primary-700 hover:underline">
               Complete it
             </button>
           </div>
@@ -382,18 +376,11 @@ export function ProfileSection() {
             <div className="space-y-6">
               <div className="grid gap-5 sm:grid-cols-2">
                 <Field label="Full name">
-                  {isEditingProfile ? (
-                    <input className={fieldClass} value={profileForm.full_name} onChange={(e) => setProfileForm({ ...profileForm, full_name: e.target.value })} />
-                  ) : (
-                    <p className="text-sm font-medium text-fg">{profile?.full_name}</p>
-                  )}
+                  <p className="text-sm font-medium text-fg">{profile?.full_name}</p>
+                  {isEditingProfile && <p className="mt-1 text-xs text-muted">Ask an admin to change your name or job title.</p>}
                 </Field>
                 <Field label="Job title">
-                  {isEditingProfile ? (
-                    <input className={fieldClass} placeholder="e.g. Senior Software Engineer" value={profileForm.job_title} onChange={(e) => setProfileForm({ ...profileForm, job_title: e.target.value })} />
-                  ) : (
-                    <p className="text-sm font-medium text-fg">{profile?.job_title || <span className="font-normal text-faint">Not set</span>}</p>
-                  )}
+                  <p className="text-sm font-medium text-fg">{profile?.job_title || <span className="font-normal text-faint">Not set</span>}</p>
                 </Field>
                 <Field label="Department">
                   <p className="text-sm font-medium text-fg">{profile?.department || <span className="font-normal text-faint">Not in a department yet</span>}</p>
@@ -447,7 +434,7 @@ export function ProfileSection() {
               <div className="py-10 text-center">
                 <Package className="mx-auto mb-3 h-8 w-8 text-faint" aria-hidden />
                 <p className="text-sm font-medium text-fg">Nothing in your collection yet</p>
-                <p className="mt-1 text-sm text-muted">Unlock something from Office Perks or buy from the Exchange.</p>
+                <p className="mt-1 text-sm text-muted">Unlock something from Office Perks to see it here.</p>
               </div>
             ) : (
               <div className="space-y-6">
@@ -457,24 +444,17 @@ export function ProfileSection() {
                       {contentTypeIcon(type, "h-4 w-4")} {contentTypeLabel(type)}s <span className="text-muted">· {items.length}</span>
                     </h4>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      {items.map((item: any) => {
-                        const isListed = listedContentIds.has(item.content_id);
-                        return (
-                          <div key={item.content_id} className="flex items-center gap-3 rounded-xl border border-edge bg-surface p-3 transition-colors hover:bg-surface-2">
+                      {items.map((item) => (
+                          <button key={item.content_id} type="button" onClick={() => item.content && setSelectedPerk(item.content)} className="flex items-center gap-3 rounded-xl border border-edge bg-surface p-3 text-left transition-colors hover:bg-surface-2">
                             <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-edge-soft bg-canvas">
                               {item.content?.thumbnail_url ? <img src={item.content.thumbnail_url} alt="" className="h-full w-full object-cover" /> : contentTypeIcon(item.content?.content_type, "h-6 w-6")}
                             </div>
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-sm font-medium text-fg">{item.content?.title}</p>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                                {item.acquired_at && <span>{new Date(item.acquired_at).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}</span>}
-                                {item.acquired_from && <span className="rounded bg-primary-50 px-1.5 py-0.5 font-medium text-primary-700">Second-hand</span>}
-                                {isListed && <span className="rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700 dark:bg-amber-500/15 dark:text-amber-400">Listed for sale</span>}
-                              </div>
+                              {item.acquired_at && <p className="mt-0.5 text-xs text-muted">{new Date(item.acquired_at).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}</p>}
                             </div>
-                          </div>
-                        );
-                      })}
+                          </button>
+                      ))}
                     </div>
                   </div>
                 ))}
@@ -526,7 +506,7 @@ export function ProfileSection() {
                   <ul className="space-y-2">
                     {recentPosts.map((p) => (
                       <li key={p.id} className="rounded-xl border border-edge-soft bg-canvas/60 p-3">
-                        <p className="line-clamp-2 text-sm text-fg">{p.shared_post_id ? "Shared a post" : p.content || "Posted an image"}</p>
+                        <p className="line-clamp-2 text-sm text-fg">{p.is_share ? "Shared a post" : p.content || "Posted an image"}</p>
                         <div className="mt-1.5 flex items-center gap-3 text-xs text-muted">
                           <span>{new Date(p.created_at).toLocaleDateString([], { month: "short", day: "numeric" })}</span>
                           <span className="flex items-center gap-1"><ThumbsUp className="h-3 w-3" aria-hidden />{p.likes_count ?? 0}</span>
@@ -542,11 +522,11 @@ export function ProfileSection() {
                   <h4 className="text-sm font-medium text-fg-2">Recent coin activity</h4>
                   <button type="button" onClick={() => setActiveTab("wallet")} className="text-xs font-medium text-primary-600 hover:underline">Open wallet</button>
                 </div>
-                {allTransactions.length === 0 ? (
+                {transactions.length === 0 ? (
                   <p className="text-sm text-muted">No transactions yet.</p>
                 ) : (
                   <ul className="divide-y divide-edge-soft">
-                    {allTransactions.slice(0, 6).map((t) => {
+                    {transactions.slice(0, 6).map((t) => {
                       const positive = Number(t.amount) > 0;
                       return (
                         <li key={t.id} className="flex items-center gap-3 py-2.5">

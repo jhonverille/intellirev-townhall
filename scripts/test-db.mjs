@@ -18,13 +18,21 @@ import path from "node:path";
 const IMAGE = "public.ecr.aws/supabase/postgres:17.6.1.084";
 // Last migration already included in supabase/schema.sql. Later ones are applied on top,
 // so a migration is tested before it reaches the live project.
-const SNAPSHOT_VERSION = "20261223150000";
+const SNAPSHOT_VERSION = "20261223180000";
 const CONTAINER = `townhall-dbtest-${process.pid}`;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 // Lives in the auth schema, which the schema snapshot does not include.
 const AUTH_SETUP = `CREATE OR REPLACE TRIGGER "on_auth_user_created" AFTER INSERT ON "auth"."users"
   FOR EACH ROW EXECUTE FUNCTION "public"."handle_new_user"();`;
+
+// Supabase's Realtime service creates this publication; the image does not include it. The schema
+// snapshot also leaves out which tables are in it: on live that is notifications, since 20261223180000.
+const REALTIME_SETUP = `DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN CREATE PUBLICATION supabase_realtime; END IF;
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.notifications;
+  ALTER PUBLICATION supabase_realtime OWNER TO postgres;
+END $$;`;
 
 // The image grants the API roles full rights on every new table. The snapshot only lists the
 // rights that exist, so without this, anything revoked on the live project would come back here.
@@ -68,6 +76,7 @@ try {
     ["default grants", ["-q", "-c", NO_DEFAULT_GRANTS]],
     ["schema", ["-q", "-f", "/tmp/schema.sql"]],
     ["auth trigger", ["-q", "-c", AUTH_SETUP]],
+    ["realtime publication", ["-q", "-c", REALTIME_SETUP]],
   ]) {
     const r = psql("supabase_admin", args);
     if (r.status !== 0) throw new Error(`loading ${label} failed:\n${r.stderr}`);

@@ -32,6 +32,7 @@ insert into public.internal_content (id, title, price, content_type, transferabl
 insert into public.user_inventory (user_id, content_id) values (:'alice', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
 insert into public.internal_content (id, title, price, content_type, transferable)
   values ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'Clap', 0, 'sticker', true);
+insert into public.internal_content (id, title, price, content_type) values ('a0000000-0000-0000-0000-00000000000a', 'Cheap Game', 10, 'game');
 insert into public.posts (id, author_id, content) values ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', :'bob', 'hello');
 insert into public.posts (id, author_id, content) values ('bbbbbbbb-0000-0000-0000-bbbbbbbbbbbb', :'bob', 'second post');
 insert into public.departments (id, name, head_id) values ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'Ops', :'admin');
@@ -76,28 +77,16 @@ do $$ begin
 exception when others then raise notice 'PASS E3 self is_active blocked'; end $$;
 
 do $$ declare n int; begin
-  update public.profiles set bio = 'hi', full_name = 'Alice A', avatar_url = 'x' where id = auth.uid();
+  update public.profiles set bio = 'hi', location = 'Manila', skills = 'SQL',
+         avatar_url = 'https://abc.supabase.co/storage/v1/object/public/avatars/' || auth.uid() || '/avatar.png' where id = auth.uid();
   get diagnostics n = row_count;
   if n = 1 then raise notice 'PASS H1 normal profile edit works'; else raise notice 'FAIL H1 profile edit updated % rows', n; end if;
 exception when others then raise notice 'FAIL H1 profile edit error: %', sqlerrm; end $$;
 
 do $$ begin
-  insert into public.marketplace_items (seller_id, name, price) values (auth.uid(), 'Fake item', 500);
-  raise notice 'FAIL E5 direct listing insert allowed';
-exception when others then raise notice 'PASS E5 direct listing insert blocked'; end $$;
-
-do $$ declare v uuid; begin
-  v := public.list_inventory_item('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 100);
-  perform set_config('test.listing', v::text, false);
-  raise notice 'PASS H4 list_inventory_item RPC works';
-exception when others then raise notice 'FAIL H4 list RPC error: %', sqlerrm; end $$;
-
-do $$ declare n int; begin
-  update public.marketplace_items set price = 999999 where id = current_setting('test.listing')::uuid;
-  get diagnostics n = row_count;
-  if n = 0 then raise notice 'PASS E6 seller cannot change listing price directly';
-  else raise notice 'FAIL E6 seller changed listing price directly'; end if;
-exception when others then raise notice 'PASS E6 seller price change blocked'; end $$;
+  perform count(*) from public.marketplace_items;
+  raise notice 'FAIL E5 the removed Exchange is still reachable';
+exception when insufficient_privilege then raise notice 'PASS E5 the removed Exchange is not reachable'; end $$;
 
 do $$ begin
   insert into public.notifications (user_id, type, message) values ('22222222-2222-2222-2222-222222222222', 'transfer', 'Admin sent you 500');
@@ -151,15 +140,10 @@ do $$ begin
 exception when others then raise notice 'PASS E10 post image into other folder blocked'; end $$;
 reset role;
 
--- ---------- as BOB: buy Alice's listing ----------
+-- ---------- as BOB: reactions ----------
 select set_config('request.jwt.claims', json_build_object('sub', :'bob', 'role', 'authenticated')::text, false) \g /dev/null
 select set_config('request.jwt.claim.sub', :'bob', false) \g /dev/null
 set role authenticated;
-do $$ begin
-  perform public.purchase_marketplace_item(current_setting('test.listing')::uuid);
-  raise notice 'PASS H5 purchase_marketplace_item RPC works';
-exception when others then raise notice 'FAIL H5 purchase error: %', sqlerrm; end $$;
-
 -- Reactions are free: bob owns no stickers but can react, with several stickers, idempotently.
 do $$ declare n int; begin
   perform public.react_to_post('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
@@ -191,25 +175,14 @@ do $$ declare n int; begin
 end $$;
 reset role;
 
--- ---------- as ALICE: seller still sees her sold listing ----------
-select set_config('request.jwt.claims', json_build_object('sub', :'alice', 'role', 'authenticated')::text, false) \g /dev/null
-select set_config('request.jwt.claim.sub', :'alice', false) \g /dev/null
-set role authenticated;
-do $$ declare s text; begin
-  select status::text into s from public.marketplace_items where id = current_setting('test.listing')::uuid;
-  if s = 'sold' then raise notice 'PASS H10 seller can see own sold listing';
-  else raise notice 'FAIL H10 seller sees listing status=%', coalesce(s, '<not visible>'); end if;
-end $$;
-reset role;
-
 -- ---------- as ADMIN ----------
 select set_config('request.jwt.claims', json_build_object('sub', :'admin', 'role', 'authenticated')::text, false) \g /dev/null
 select set_config('request.jwt.claim.sub', :'admin', false) \g /dev/null
 set role authenticated;
 do $$ declare n int; begin
-  update public.profiles set role = 'admin', balance = 5000, is_active = true where id = '22222222-2222-2222-2222-222222222222';
+  update public.profiles set role = 'admin', full_name = 'Bob B', job_title = 'Engineer', is_active = true where id = '22222222-2222-2222-2222-222222222222';
   get diagnostics n = row_count;
-  if n = 1 then raise notice 'PASS H2 admin can edit role/balance/is_active';
+  if n = 1 then raise notice 'PASS H2 admin can edit name, title, role and access';
   else raise notice 'FAIL H2 admin edit updated % rows', n; end if;
 exception when others then raise notice 'FAIL H2 admin edit error: %', sqlerrm; end $$;
 do $$ begin
@@ -249,8 +222,6 @@ do $$ declare q text; bad text := ''; begin
   foreach q in array array[
     $q$transfer_coins('11111111-1111-1111-1111-111111111111', 1, 'x')$q$,
     $q$purchase_perk('cccccccc-cccc-cccc-cccc-cccccccccccc')$q$,
-    $q$purchase_marketplace_item(gen_random_uuid())$q$,
-    $q$list_inventory_item('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 1)$q$,
     $q$react_to_post('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'cccccccc-cccc-cccc-cccc-cccccccccccc')$q$,
     $q$set_featured_badge(null)$q$,
     $q$grant_badge('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '11111111-1111-1111-1111-111111111111', 'x')$q$,
@@ -305,7 +276,7 @@ do $$ begin
   raise notice 'PASS H18 join and connection requests work';
 exception when others then raise notice 'FAIL H18 request error: %', sqlerrm; end $$;
 do $$ declare t text; begin
-  for t in select relname from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'v') loop
+  for t in select relname from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'v') and relname <> 'marketplace_items' loop
     execute format('select count(*) from public.%I', t);
   end loop;
   if (select count(*) from public.posts) > 0 and (select count(*) from public.active_user_badges) > 0
@@ -313,7 +284,7 @@ do $$ declare t text; begin
   else raise notice 'FAIL H19 active user sees no posts or badges'; end if;
 exception when others then raise notice 'FAIL H19 active user query error: %', sqlerrm; end $$;
 do $$ begin
-  perform public.purchase_perk('cccccccc-cccc-cccc-cccc-cccccccccccc');
+  perform public.purchase_perk('a0000000-0000-0000-0000-00000000000a');
   raise notice 'PASS H20 purchase_perk works';
 exception when others then raise notice 'FAIL H20 purchase_perk error: %', sqlerrm; end $$;
 reset role;
@@ -477,6 +448,245 @@ do $$ begin
 end $$;
 reset role;
 
+-- ---------- safety and repairs (20261223180000) ----------
+-- Shorthand for switching identity; the statements above do the same by hand.
+create function pg_temp.act_as(p uuid) returns void language sql as $$
+  select set_config('request.jwt.claims', json_build_object('sub', p, 'role', 'authenticated')::text, false),
+         set_config('request.jwt.claim.sub', p::text, false);
+$$;
+create temp table bal as select id, balance from public.profiles;
+grant select on bal to authenticated;
+update public.profiles set is_active = true, role = 'employee' where id in (:'bob', :'evil', :'newbie');
+delete from public.notifications;
+insert into public.departments (id, name) values ('d1111111-0000-0000-0000-000000000000', 'Sales'), ('d2222222-0000-0000-0000-000000000000', 'Legal');
+
+select pg_temp.act_as(:'evil') \g /dev/null
+set role authenticated;
+do $$ begin
+  insert into public.posts (author_id, content, likes_count, created_at) values (auth.uid(), 'top post', 9999, '2099-01-01');
+  raise notice 'FAIL E33 post with forged likes and date accepted';
+exception when others then raise notice 'PASS E33 likes and dates cannot be forged on a post'; end $$;
+do $$ begin
+  insert into public.post_comments (post_id, user_id, content, likes_count) values ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', auth.uid(), 'x', 9999);
+  raise notice 'FAIL E34 comment with forged likes accepted';
+exception when others then raise notice 'PASS E34 likes cannot be forged on a comment'; end $$;
+do $$ declare q text; bad text := ''; begin
+  foreach q in array array['full_name = ''Admin''', 'job_title = ''CEO''', 'department = ''Executive''', 'avatar_url = ''https://evil.test/track.png'''] loop
+    begin
+      execute 'update public.profiles set ' || q || ' where id = auth.uid()';
+      bad := bad || ' [' || q || ']';
+    exception when insufficient_privilege then null; end;
+  end loop;
+  if bad = '' then raise notice 'PASS E35 employees cannot change their name, title, department or link an outside photo';
+  else raise notice 'FAIL E35 accepted:%', bad; end if;
+end $$;
+do $$ begin
+  insert into public.posts (author_id, content, image_url) values (auth.uid(), 'pic', 'https://evil.test/track.png');
+  raise notice 'FAIL E36 post image from an outside address accepted';
+exception when others then raise notice 'PASS E36 post images must be uploaded'; end $$;
+do $$ begin
+  insert into public.posts (author_id, content, image_url) values (auth.uid(), 'pic', 'https://abc.supabase.co/storage/v1/object/public/post_images/' || auth.uid() || '/a.png');
+  insert into public.posts (author_id, content) values (auth.uid(), 'plain');
+  update public.posts set content = 'edited' where author_id = auth.uid() and content = 'plain';
+  if found then raise notice 'PASS H29 posting, posting an uploaded image and editing work'; else raise notice 'FAIL H29 edit changed nothing'; end if;
+exception when others then raise notice 'FAIL H29 post error: %', sqlerrm; end $$;
+-- With the project's address in the sign-in token, only that project's storage counts.
+select set_config('request.jwt.claims', json_build_object('sub', auth.uid(), 'role', 'authenticated', 'iss', 'https://abc.supabase.co/auth/v1')::text, false) \g /dev/null
+do $$ declare v_path text := '/storage/v1/object/public/post_images/' || auth.uid() || '/a.png'; begin
+  if public.is_own_upload('https://abc.supabase.co' || v_path, 'post_images') and not public.is_own_upload('https://other.supabase.co' || v_path, 'post_images')
+  then raise notice 'PASS E53 images from another Supabase project are refused'; else raise notice 'FAIL E53 own/other project not told apart'; end if;
+end $$;
+select pg_temp.act_as(:'evil') \g /dev/null
+do $$ begin
+  insert into public.posts (author_id, content) values (auth.uid(), repeat('x', 5001));
+  raise notice 'FAIL E37 oversized post accepted';
+exception when others then raise notice 'PASS E37 oversized post refused'; end $$;
+do $$ declare a text; bad text := ''; begin
+  foreach a in array array['0', '-5', '0.5', 'null', '''NaN''', '2000000000'] loop
+    begin
+      execute format('select public.transfer_coins(%L, %s, %L)', '11111111-1111-1111-1111-111111111111', a, 'x');
+      bad := bad || ' ' || a;
+    exception when others then null; end;
+  end loop;
+  begin perform public.transfer_coins('11111111-1111-1111-1111-111111111111', 1, repeat('x', 201)); bad := bad || ' long-note'; exception when others then null; end;
+  if bad = '' then raise notice 'PASS E38 only whole-coin transfers with a short message are accepted';
+  else raise notice 'FAIL E38 accepted:%', bad; end if;
+end $$;
+do $$ begin
+  perform public.purchase_perk('cccccccc-cccc-cccc-cccc-cccccccccccc');
+  raise notice 'FAIL E39 a free sticker was sold';
+exception when others then
+  if sqlerrm like '%free%' then raise notice 'PASS E39 stickers cannot be bought'; else raise notice 'FAIL E39 unexpected: %', sqlerrm; end if; end $$;
+do $$ declare q text; bad text := ''; begin
+  foreach q in array array[$q$admin_adjust_coins(auth.uid(), 500, 'gift')$q$,
+                           $q$admin_transfer_member(auth.uid(), 'd1111111-0000-0000-0000-000000000000')$q$,
+                           $q$admin_set_department_head('d1111111-0000-0000-0000-000000000000', auth.uid())$q$] loop
+    begin execute 'select public.' || q; bad := bad || ' ' || split_part(q, '(', 1);
+    exception when insufficient_privilege then null; end;
+  end loop;
+  if bad = '' then raise notice 'PASS E40 admin functions refuse employees'; else raise notice 'FAIL E40 employee could call:%', bad; end if;
+end $$;
+do $$ begin
+  for i in 1..20 loop
+    insert into public.post_likes (user_id, post_id) values (auth.uid(), 'bbbbbbbb-0000-0000-0000-bbbbbbbbbbbb');
+    delete from public.post_likes where user_id = auth.uid() and post_id = 'bbbbbbbb-0000-0000-0000-bbbbbbbbbbbb';
+    insert into public.connections (requester_id, recipient_id) values (auth.uid(), '22222222-2222-2222-2222-222222222222');
+    delete from public.connections where requester_id = auth.uid() and recipient_id = '22222222-2222-2222-2222-222222222222';
+  end loop;
+end $$;
+do $$ begin
+  insert into storage.objects (bucket_id, name, owner_id) values ('post_images', auth.uid()::text || '/a.png', auth.uid()::text), ('post_images', auth.uid()::text || '/b.png', auth.uid()::text);
+end $$;
+do $$ declare n int; begin
+  delete from public.posts where author_id = '22222222-2222-2222-2222-222222222222';
+  get diagnostics n = row_count;
+  if n = 0 then raise notice 'PASS E41 employees cannot delete other people''s posts'; else raise notice 'FAIL E41 deleted % posts', n; end if;
+end $$;
+do $$ begin
+  insert into public.post_comments (post_id, user_id, content) values ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', auth.uid(), 'rude comment');
+  insert into public.comment_likes (comment_id, user_id) select id, auth.uid() from public.post_comments where content = 'rude comment';
+  insert into public.posts (author_id, content, shared_post_id, share_comment) values (auth.uid(), 'copied text', 'bbbbbbbb-0000-0000-0000-bbbbbbbbbbbb', 'look');
+  insert into public.posts (author_id, shared_post_id, share_comment) select auth.uid(), id, 'share of a share' from public.posts where share_comment = 'look';
+  insert into public.department_members (department_id, user_id, status) values ('d1111111-0000-0000-0000-000000000000', auth.uid(), 'pending');
+exception when others then raise notice 'FAIL H30 setup error: %', sqlerrm; end $$;
+reset role;
+select case when count(*) <= 1 then 'PASS E42 like/unlike and connect/cancel cannot flood notifications' else 'FAIL E42 ' || count(*) || ' notifications from repeats' end
+  from public.notifications where user_id = :'bob' and type in ('post_like', 'connection_request');
+select case when likes_count = 1 then 'PASS H30 comment likes are counted' else 'FAIL H30 comment likes_count = ' || likes_count end from public.post_comments where content = 'rude comment';
+select case when is_share and content is null then 'PASS E43 a share does not copy the original text' else 'FAIL E43 share keeps text: ' || coalesce(content, '-') end from public.posts where share_comment = 'look';
+select case when shared_post_id = 'bbbbbbbb-0000-0000-0000-bbbbbbbbbbbb' then 'PASS H41 sharing a share points at the original' else 'FAIL H41 share of a share points at ' || coalesce(shared_post_id::text, '-') end
+  from public.posts where share_comment = 'share of a share';
+select case when count(*) = 1 then 'PASS H31 a join request with no head reaches the admins' else 'FAIL H31 admins got ' || count(*) || ' requests' end
+  from public.notifications where user_id = :'admin' and type = 'dept_request';
+
+select pg_temp.act_as(:'admin') \g /dev/null
+set role authenticated;
+do $$ begin
+  update public.profiles set role = 'employee' where id = auth.uid();
+  raise notice 'FAIL E44 the only admin gave up the role';
+exception when others then raise notice 'PASS E44 the only admin cannot give up the role: %', sqlerrm; end $$;
+do $$ begin
+  update public.profiles set is_active = false where id = auth.uid();
+  raise notice 'FAIL E45 the only admin deactivated themselves';
+exception when others then raise notice 'PASS E45 the only admin cannot be deactivated'; end $$;
+do $$ begin
+  update public.profiles set balance = 5000 where id = '11111111-1111-1111-1111-111111111111';
+  raise notice 'FAIL E46 admin changed a balance without a record';
+exception when others then raise notice 'PASS E46 balances cannot be overwritten, even by admins'; end $$;
+do $$ declare v numeric; v_before numeric; begin
+  select balance into v_before from bal where id = '44444444-4444-4444-4444-444444444444';
+  v := public.admin_adjust_coins('44444444-4444-4444-4444-444444444444', 50, 'Helped at the fair');
+  v := public.admin_adjust_coins('44444444-4444-4444-4444-444444444444', -20, 'Correction');
+  if v = v_before + 30 then raise notice 'PASS H32 admin adds and removes coins';
+  else raise notice 'FAIL H32 balance is %, was %', v, v_before; end if;
+exception when others then raise notice 'FAIL H32 adjust error: %', sqlerrm; end $$;
+do $$ begin
+  perform public.admin_adjust_coins('44444444-4444-4444-4444-444444444444', 50, '  ');
+  raise notice 'FAIL E47 coin change without a reason accepted';
+exception when others then raise notice 'PASS E47 a coin change needs a reason'; end $$;
+do $$ begin
+  update public.department_members set status = 'accepted' where user_id = '44444444-4444-4444-4444-444444444444' and department_id = 'd1111111-0000-0000-0000-000000000000';
+  perform public.admin_set_department_head('d1111111-0000-0000-0000-000000000000', '44444444-4444-4444-4444-444444444444');
+  perform public.admin_set_department_head('d1111111-0000-0000-0000-000000000000', '55555555-5555-5555-5555-555555555555');
+  if (select string_agg(p.full_name || '=' || m.role, ',' order by p.full_name) from public.department_members m join public.profiles p on p.id = m.user_id where department_id = 'd1111111-0000-0000-0000-000000000000') = 'Evil=member,Newbie=head'
+     and (select head_id from public.departments where name = 'Sales') = '55555555-5555-5555-5555-555555555555'
+  then raise notice 'PASS H33 choosing and replacing a department head works';
+  else raise notice 'FAIL H33 head not replaced'; end if;
+exception when others then raise notice 'FAIL H33 head error: %', sqlerrm; end $$;
+do $$ begin
+  perform public.admin_transfer_member('55555555-5555-5555-5555-555555555555', 'd2222222-0000-0000-0000-000000000000');
+  if (select department from public.profiles where id = '55555555-5555-5555-5555-555555555555') = 'Legal'
+     and (select count(*) from public.department_members where user_id = '55555555-5555-5555-5555-555555555555') = 1
+     and (select head_id from public.departments where name = 'Sales') is null
+  then raise notice 'PASS H34 transfer moves the person and clears their old head role';
+  else raise notice 'FAIL H34 transfer left things inconsistent'; end if;
+exception when others then raise notice 'FAIL H34 transfer error: %', sqlerrm; end $$;
+do $$ begin
+  begin perform public.admin_transfer_member('55555555-5555-5555-5555-555555555555', gen_random_uuid()); exception when others then null; end;
+  if (select department from public.profiles where id = '55555555-5555-5555-5555-555555555555') = 'Legal' then raise notice 'PASS H35 a failed transfer changes nothing';
+  else raise notice 'FAIL H35 a failed transfer removed the person'; end if;
+end $$;
+do $$ begin
+  update public.departments set name = 'Legal Team' where name = 'Legal';
+  if (select department from public.profiles where id = '55555555-5555-5555-5555-555555555555') is distinct from 'Legal Team' then raise notice 'FAIL H36 profile kept the old department name'; end if;
+  update public.departments set is_active = false where name = 'Legal Team';
+  if not exists (select 1 from public.department_members where department_id = 'd2222222-0000-0000-0000-000000000000')
+     and (select department from public.profiles where id = '55555555-5555-5555-5555-555555555555') is null
+  then raise notice 'PASS H36 renaming and closing a department update its members'; else raise notice 'FAIL H36 members left in a closed department'; end if;
+exception when others then raise notice 'FAIL H36 department error: %', sqlerrm; end $$;
+select set_config('storage.allow_delete_query', 'true', false) \g /dev/null
+do $$ declare n int; begin
+  delete from storage.objects where name = '44444444-4444-4444-4444-444444444444/a.png'; get diagnostics n = row_count;
+  if n = 1 then raise notice 'PASS H42 admin can delete a post''s picture'; else raise notice 'FAIL H42 removed % files', n; end if;
+end $$;
+do $$ declare n int; m int; begin
+  delete from public.post_comments where content = 'rude comment'; get diagnostics n = row_count;
+  delete from public.posts where id = 'bbbbbbbb-0000-0000-0000-bbbbbbbbbbbb'; get diagnostics m = row_count;
+  if n = 1 and m = 1 then raise notice 'PASS H37 admin can remove anyone''s post or comment'; else raise notice 'FAIL H37 removed % comments, % posts', n, m; end if;
+exception when others then raise notice 'FAIL H37 moderation error: %', sqlerrm; end $$;
+reset role;
+select case when count(*) = 2 and bool_and(description like '%by Admin:%') then 'PASS H38 admin coin changes are in the ledger with name and reason' else 'FAIL H38 ledger entries: ' || count(*) end
+  from public.ledger where user_id = :'evil' and transaction_type = 'admin_adjustment';
+select case when is_share and shared_post_id is null and content is null then 'PASS E48 after the original is deleted its share keeps none of the text' else 'FAIL E48 text survives in the share' end
+  from public.posts where share_comment = 'look';
+
+insert into public.department_members (department_id, user_id, status, role) values
+  ('d1111111-0000-0000-0000-000000000000', :'alice', 'accepted', 'head'), ('d1111111-0000-0000-0000-000000000000', :'bob', 'pending', 'member');
+select pg_temp.act_as(:'alice') \g /dev/null
+set role authenticated;
+do $$ begin
+  update public.department_members set role = 'head' where user_id = '22222222-2222-2222-2222-222222222222';
+  raise notice 'FAIL E49 a head handed the role to someone else';
+exception when others then raise notice 'PASS E49 only admins choose who is head'; end $$;
+do $$ declare n int; begin
+  delete from storage.objects where name = '44444444-4444-4444-4444-444444444444/b.png'; get diagnostics n = row_count;
+  if n = 0 then raise notice 'PASS E54 employees cannot delete other people''s pictures'; else raise notice 'FAIL E54 removed % files', n; end if;
+end $$;
+do $$ declare n int; begin
+  update public.department_members set status = 'accepted' where user_id = '22222222-2222-2222-2222-222222222222';
+  get diagnostics n = row_count;
+  if n = 1 then raise notice 'PASS H39 a head can still approve members'; else raise notice 'FAIL H39 approve changed % rows', n; end if;
+exception when others then raise notice 'FAIL H39 approve error: %', sqlerrm; end $$;
+do $$ begin
+  insert into public.department_members (department_id, user_id) values ('d2222222-0000-0000-0000-000000000000', auth.uid());
+  raise notice 'FAIL E50 joined a closed department';
+exception when others then raise notice 'PASS E50 closed departments cannot be joined'; end $$;
+reset role;
+update public.profiles set is_active = false where id = :'bob';
+select pg_temp.act_as(:'alice') \g /dev/null
+set role authenticated;
+do $$ begin
+  perform public.transfer_coins('22222222-2222-2222-2222-222222222222', 1, null);
+  raise notice 'FAIL E51 coins sent to an inactive account';
+exception when others then raise notice 'PASS E51 coins cannot go to an inactive account'; end $$;
+reset role;
+do $$ begin
+  update public.profiles set balance = null where id = '11111111-1111-1111-1111-111111111111';
+  raise notice 'FAIL E52 a blank balance was stored';
+exception when others then raise notice 'PASS E52 a balance can never be blank'; end $$;
+insert into auth.users (id, email, raw_user_meta_data) values ('66666666-6666-6666-6666-666666666666', 'pending@test.dev', '{"full_name": "Pending"}');
+select case when approved_at is null and not is_active then 'PASS H43 a new account shows as waiting for approval' else 'FAIL H43 new account looks approved' end from public.profiles where full_name = 'Pending';
+update public.profiles set is_active = true where full_name = 'Pending';
+update public.profiles set is_active = false where full_name = 'Pending';
+select case when approved_at is not null then 'PASS H44 a switched-off account keeps its approval date' else 'FAIL H44 approval date missing' end from public.profiles where full_name = 'Pending';
+select case when count(*) = 1 then 'PASS H40 notifications are published for live delivery' else 'FAIL H40 notifications are not published' end
+  from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'notifications';
+
+do $$ begin
+  insert into public.posts (author_id, shared_post_id) select id, gen_random_uuid() from public.profiles limit 1;
+  raise notice 'FAIL E55 shared a post that does not exist';
+exception when others then raise notice 'PASS E55 a deleted post cannot be shared'; end $$;
+do $$ declare v_boss uuid; v_new uuid; v_admin uuid; v_dept uuid; n int; begin
+  select id into v_admin from public.profiles where role = 'admin' and is_active limit 1;
+  select id into v_new from public.profiles p where id <> v_admin and is_active and not exists (select 1 from public.department_members where user_id = p.id) limit 1;
+  select id into v_boss from public.profiles where id not in (v_admin, v_new) limit 1;
+  insert into public.departments (name, head_id) values ('Headless', v_boss) returning id into v_dept;
+  update public.profiles set is_active = false where id = v_boss;
+  insert into public.department_members (department_id, user_id, status) values (v_dept, v_new, 'pending');
+  select count(*) into n from public.notifications where user_id = v_admin and type = 'dept_request' and message like '%Headless';
+  if n = 1 then raise notice 'PASS H45 admins get requests when the head is switched off'; else raise notice 'FAIL H45 admin got % requests', n; end if;
+end $$;
+
 -- ---------- as ANON (no login, public key only) ----------
 select set_config('request.jwt.claims', '{"role":"anon"}', false) \g /dev/null
 select set_config('request.jwt.claim.sub', '', false) \g /dev/null
@@ -509,9 +719,9 @@ exception when insufficient_privilege then raise notice 'PASS E27 anonymous visi
 reset role;
 
 -- ---------- final state ----------
--- Alice: 1000 start - 100 transfer + 90 sale proceeds (100 minus the 10% fee).
-select case when balance = 990 and role = 'employee'
-            then 'PASS H12 coin accounting correct (alice = 990, still employee)'
+-- Alice: 1000 start - 100 transfer.
+select case when balance = 900 and role = 'employee'
+            then 'PASS H12 coin accounting correct (alice = 900, still employee)'
             else 'FAIL H12 alice balance=' || balance || ' role=' || role end
   from public.profiles where id = :'alice';
 

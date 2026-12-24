@@ -8,7 +8,7 @@ const FEED_TABS: ActiveTab[] = ["feed", "feed_popular"];
 
 /** Bottom navigation for screens below `lg`, where the sidebar is hidden. */
 export function MobileTabBar() {
-  const { activeTab, setActiveTab, appFeatures } = useDashboard();
+  const { activeTab, setActiveTab, handleOpenDept, appFeatures } = useDashboard();
 
   type Tab = { key: string; tab: ActiveTab; label: string; icon: typeof Newspaper; isActive: boolean };
   const allTabs: Tab[] = [
@@ -31,7 +31,8 @@ export function MobileTabBar() {
             <button
               type="button"
               onClick={() => {
-                setActiveTab(tab);
+                if (tab === "departments") handleOpenDept(null);
+                else setActiveTab(tab);
                 window.scrollTo({ top: 0 });
               }}
               aria-current={isActive ? "page" : undefined}

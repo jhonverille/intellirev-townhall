@@ -1,60 +1,69 @@
 # architecture.md
 
-Codebase facts for Townhall. Referenced from CLAUDE.md — do not duplicate this content there.
+Codebase facts for Townhall. How to install and run it is in README.md; do not repeat that here.
 
-## Commands
+## Overview
 
-```bash
-npm run dev      # Start development server at http://localhost:3000
-npm run build    # Production build (also validates TypeScript)
-npm run lint     # ESLint via next lint
-npm run start    # Start production server (requires build first)
-```
+Townhall is an internal employee network: Next.js 15 (App Router), React 19, Tailwind 3 and Supabase (Postgres, Auth, Storage, Realtime). The browser talks to Supabase directly with the public key. There are no API routes or server actions, so **the database rules are the security boundary**. A check in the app is only a convenience.
 
-There is no test suite. Validate changes by running `npm run build` to catch TypeScript and compilation errors.
+## Pages
 
-## Environment
+| Path | File | Purpose |
+|---|---|---|
+| `/` | `src/app/page.tsx` | The dashboard. Owns all state and data loading and passes it down through `DashboardContext`. |
+| `/admin` | `src/app/admin/page.tsx` | Admin panel. Loads its own data; one file per tab in `src/components/admin/`. |
+| `/login` | `src/app/login/page.tsx` | Sign in, sign up, request a reset link. |
+| `/reset-password` | `src/app/reset-password/page.tsx` | Where the reset link lands. Public. |
 
-Requires a `.env.local` file with:
-```
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-```
+`src/middleware.ts` sends signed-out and inactive people to `/login`.
 
-## Architecture
+## Where things are
 
-**Townhall** is a Next.js 14 (App Router) internal employee network platform backed by Supabase (PostgreSQL + Auth + RLS).
+- `src/context/DashboardContext.tsx`: the shape of the dashboard state and the `useDashboard()` hook. No logic.
+- `src/components/sections/`: one panel per tab. `widgets/`: the sidebars. `modals/`: dialogs. `posts/`: a post, its text and its comments, shared by the feed and the post dialog.
+- `src/components/ui/`: `Modal`, `Avatar`, `Skeleton`. Use `Modal` for every dialog.
+- `src/lib/queries.ts`: the select strings. Use these instead of writing a new one with an embedded profile.
+- `src/lib/notify.ts`: `notify()` shows a toast; `failed(action, error)` shows an error and tells the caller to stop. Every request must handle its error.
+- `src/lib/contentType.tsx`: icon, label and verb for movie, game and sticker.
+- `src/types/index.ts`: types for the database rows.
 
-### Pages
-- `/` (`src/app/page.tsx`) — The main dashboard. This is a large monolithic `"use client"` component (`Dashboard`) that owns **all application state** and all Supabase data-fetching logic for the entire app. It provides that state downward via `DashboardContext`.
-- `/login` (`src/app/login/page.tsx`) — Auth page handling both sign-in and sign-up via Supabase Auth.
-- `/admin` (`src/app/admin/page.tsx`) — Standalone admin dashboard (separate state, no shared context). Manages users, perks, departments, and feature flags. Only accessible to `admin`-role users (enforced client-side via redirect).
+## Database
 
-### State & Context
-`src/context/DashboardContext.tsx` defines the shape of all dashboard state but **contains no logic** — it's only the `createContext` + `useDashboard` hook. All state and handlers live in `src/app/page.tsx` (the `Dashboard` component), which passes them into `<DashboardContext.Provider>`. Child components consume state via `useDashboard()`.
+Migrations are in `supabase/migrations/`, and `supabase/schema.sql` is a dump of the live result. The migrations alone cannot rebuild an empty database, because the oldest tables were made by hand.
 
-### Component Structure
-- `src/components/sections/` — Major tab content panels: `NewsFeed`, `ProfileSection`, `DepartmentsSection`. These are rendered conditionally based on `activeTab` in the dashboard.
-- `src/components/widgets/` — Right-sidebar panels: `WalletWidget`, `OfficePerksWidget`, `NetworkWidget`.
-- `src/components/modals/` — `ShareModal` (in-app post sharing with comment), `ProfileModal` (colleague profile viewer with Connect action).
-- `src/components/NavItem.tsx` — Sidebar navigation item, supports collapsible sub-menus and feature-flag-based visibility.
+| Table | Notes |
+|---|---|
+| `profiles` | One per account. New ones start inactive; `approved_at` is set the first time an admin switches one on. |
+| `posts`, `post_comments`, `post_likes`, `comment_likes`, `post_reactions`, `post_saves`, `post_shares` | A share has `is_share`, `shared_post_id` and `share_comment`, never a copy of the original's text. |
+| `internal_content`, `perk_links` | Perks and stickers. Links are apart so only owners and admins can read them. |
+| `user_inventory`, `purchases` | What someone owns is in `user_inventory`. `purchases` is only a log of receipts. |
+| `ledger` | Every coin movement. |
+| `departments`, `department_members` | `profiles.department` is kept in step by triggers; do not write it from the app. |
+| `badges`, `user_badges` | Taking a badge back sets `revoked_at`, so filter on `revoked_at is null`. |
+| `connections`, `notifications` | A notification has `type`, `message`, `source_id` and `is_read`. |
+| `platform_features` | Menu items an admin can hide: `key`, `label`, `category`, `is_active`. |
+| `marketplace_items` | History of the removed Employee Exchange. The app has no access. |
 
-### Supabase Integration
-- `src/lib/supabase.ts` — Exports a single **browser client** (`createBrowserClient` from `@supabase/ssr`). All client-side DB calls use this singleton.
-- `src/middleware.ts` — Edge middleware that creates a **server client** to validate the Supabase session on every request. Redirects unauthenticated users to `/login`. Also signs out deactivated users (`is_active === false` in `app_metadata`).
-- No server actions or API routes — all DB operations are performed directly from client components via the browser Supabase client.
+### Changes that go through a function
 
-### Database Tables
-`profiles`, `posts`, `internal_content`, `purchases`, `ledger`, `departments`, `department_members`, `connections`, `notifications`, `platform_features`. SQL migrations are in `Extras/` if present.
+| Function | Does |
+|---|---|
+| `purchase_perk` | Charges the catalog price and adds the perk. |
+| `transfer_coins` | Sends coins to a colleague. |
+| `admin_adjust_coins` | Adds or removes coins with a reason. The only way to change a balance by hand. |
+| `admin_transfer_member`, `admin_set_department_head` | Move someone; choose a head. |
+| `react_to_post`, `get_post_reaction_summary` | Sticker reactions. |
+| `grant_badge`, `revoke_badge`, `set_featured_badge` | Badges. |
+| `is_admin`, `is_active_user`, `is_department_head` | Checks for use in policies. |
 
-### Coin Economy
-Purchases go through a Supabase RPC `purchase_perk` (atomic transaction) rather than direct table writes, to prevent double-spend. The `ledger` table logs all coin transactions.
+### Rules for new database code
 
-### Feature Flags
-Navigation items and UI features are toggled via the `platform_features` table (`feature_key` / `is_enabled`). The admin panel at `/admin` manages these flags. The dashboard fetches them into `appFeatures: Record<string, boolean>` and passes them through context.
+- Take the acting person from `auth.uid()`. Never accept them as a parameter: that once let anyone spend someone else's coins.
+- Never write a policy that queries its own table. It recurses; use one of the check functions.
+- Name the foreign key when embedding `badges` from `profiles`. There are two, and PostgREST refuses to guess.
+- Posts, comments and notifications grant access per column. A new column needs its own grant.
+- Add a check to `supabase/tests/security.sql` for every new rule.
 
-### Styling
-Tailwind CSS with a custom `primary` color palette (Enterprise Blue, mapped to blue-500 = `#3b82f6`). Use `primary-{50..950}` tokens for brand colors. `clsx` + `tailwind-merge` are available for conditional class composition.
+## Styling
 
-### TypeScript
-All core DB entity types are in `src/types/index.ts`: `Profile`, `Post`, `Comment`, `Perk`, `Department`, `DepartmentMember`, `LedgerLog`, `PlatformFeature`, `Notification`. Prefer these over `any` when extending or adding features.
+Use the color names from `tailwind.config.js` (`bg-surface`, `text-fg`, `border-edge`, `primary-*`). They switch with dark mode; raw `slate-*` or `blue-*` do not. Combine classes with `cn()` from `src/lib/cn.ts`.
