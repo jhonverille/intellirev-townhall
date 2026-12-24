@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
 import { useDashboard } from "@/context/DashboardContext";
 import { ShieldCheck } from "lucide-react";
 import { Perk } from "@/types";
@@ -9,6 +10,20 @@ import { ListSkeleton } from "@/components/ui/Skeleton";
 
 export function OfficePerksWidget() {
   const { perks, purchases, isPurchasing, handlePurchase, hasMorePerks, isLoadingMorePerks, loadMorePerks, isDataLoading } = useDashboard();
+  const [links, setLinks] = useState<Record<string, string>>({});
+
+  // Perk links are only readable by the perk's owner, so load them for what this user owns
+  // and again whenever that changes (after a purchase, for example).
+  useEffect(() => {
+    if (purchases.length === 0) { setLinks({}); return; }
+    let cancelled = false;
+    supabase.from("perk_links").select("content_id, url").in("content_id", purchases).then(({ data, error }) => {
+      if (cancelled) return;
+      if (error) { console.error("Failed to load perk links:", error.message); return; }
+      setLinks(Object.fromEntries(data.map((l) => [l.content_id, l.url])));
+    });
+    return () => { cancelled = true; };
+  }, [purchases]);
 
   return (
     <div className="bg-surface rounded-2xl border border-edge overflow-hidden shadow-sm">
@@ -58,13 +73,13 @@ export function OfficePerksWidget() {
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (perk.content_url) {
-                      window.open(perk.content_url, "_blank", "noopener,noreferrer");
+                    if (links[perk.id]) {
+                      window.open(links[perk.id], "_blank", "noopener,noreferrer");
                     }
                   }}
-                  title={perk.content_url ? `Open ${contentTypeLabel(perk.content_type).toLowerCase()}` : "Content URL not set — contact admin"}
-                  className={`mt-2 px-3 py-1 rounded-lg text-xs font-medium transition-colors${
-                    perk.content_url
+                  title={links[perk.id] ? `Open ${contentTypeLabel(perk.content_type).toLowerCase()}` : "Content URL not set — contact admin"}
+                  className={`mt-2 px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+                    links[perk.id]
                       ? "bg-primary-600 hover:bg-primary-700 text-white cursor-pointer"
                       : "bg-surface-3 text-muted cursor-not-allowed"
                   }`}

@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Lock, Mail, User, ChevronRight } from "lucide-react";
 
 import { notify } from "@/lib/notify";
+
+const INACTIVE_MESSAGE = "Your account isn't active. If you just signed up, an admin needs to approve it first.";
 
 export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true);
@@ -19,6 +21,11 @@ export default function AuthPage() {
     password: "",
     fullName: "",
   });
+
+  // The middleware sends people here with ?reason=inactive when it signs them out.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("reason") === "inactive") setError(INACTIVE_MESSAGE);
+  }, []);
 
   const handleForgotPassword = async () => {
     const email = formData.email.trim();
@@ -48,9 +55,14 @@ export default function AuthPage() {
           password: formData.password,
         });
         if (error) throw error;
+        const { data: isActive } = await supabase.rpc("is_active_user");
+        if (isActive === false) {
+          await supabase.auth.signOut();
+          throw new Error(INACTIVE_MESSAGE);
+        }
         router.push("/");
       } else {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email: formData.email,
           password: formData.password,
           options: {
@@ -60,7 +72,13 @@ export default function AuthPage() {
           },
         });
         if (error) throw error;
-        notify("Verification email sent! Please check your inbox.");
+        // With email confirmation off, signing up also signs you in; the account isn't active yet.
+        if (data.session) await supabase.auth.signOut();
+        notify(
+          data.session
+            ? "Account created. You can sign in once an admin approves it."
+            : "Account created. Confirm your email, then wait for an admin to approve it."
+        );
         setIsLogin(true);
       }
     } catch (err: any) {

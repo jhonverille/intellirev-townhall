@@ -60,6 +60,9 @@ npm run dev
 ```
 Navigate to `http://localhost:3000` to view the application.
 
+### Accounts
+New accounts start inactive. An admin approves them in `/admin` (Edit user → Account Access). For the very first admin, run `update public.profiles set role = 'admin', is_active = true where id = '<user id>';` in the Supabase SQL Editor.
+
 ### Available Scripts
 - `npm run dev`: Runs the application in development mode.
 - `npm run build`: Builds the application for production.

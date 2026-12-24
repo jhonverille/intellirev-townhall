@@ -64,11 +64,15 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/login', request.url))
   }
 
-  // getUser() returns the user's current app_metadata from the auth server, so this sees a
-  // deactivation immediately. tr_sync_is_active_to_auth copies profiles.is_active (set in /admin) here.
-  if (user && user.app_metadata?.is_active === false && !isPublic) {
-    await supabase.auth.signOut()
-    return NextResponse.redirect(new URL('/login?error=Account deactivated by Admin.', request.url))
+  // Deactivated accounts, and new ones an admin has not activated yet. Ask the database rather
+  // than app_metadata: that copy is only written when is_active changes, so a new account has none.
+  // If the check itself fails, let the page load; the database rules still refuse all data.
+  if (user && !isPublic) {
+    const { data: isActive } = await supabase.rpc('is_active_user')
+    if (isActive === false) {
+      await supabase.auth.signOut()
+      return NextResponse.redirect(new URL('/login?reason=inactive', request.url))
+    }
   }
 
   return response

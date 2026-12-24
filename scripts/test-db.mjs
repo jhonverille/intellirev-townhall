@@ -7,7 +7,7 @@
 // and fails on any FAIL line or SQL error. The container is always removed afterwards.
 //
 // supabase/schema.sql is a snapshot. After applying a new migration, refresh it with:
-//   npx supabase db dump --linked --schema public,storage -f supabase/schema.sql
+//   npx supabase db dump --remote --schema public,storage -f supabase/schema.sql
 // and set SNAPSHOT_VERSION below to that migration's number.
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
@@ -18,7 +18,7 @@ import path from "node:path";
 const IMAGE = "public.ecr.aws/supabase/postgres:17.6.1.084";
 // Last migration already included in supabase/schema.sql. Later ones are applied on top,
 // so a migration is tested before it reaches the live project.
-const SNAPSHOT_VERSION = "20261223120000";
+const SNAPSHOT_VERSION = "20261223150000";
 const CONTAINER = `townhall-dbtest-${process.pid}`;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
