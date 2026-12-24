@@ -3,13 +3,15 @@
 import React, { useEffect, useState } from "react";
 import { useDashboard } from "@/context/DashboardContext";
 import { X, MapPin, UserPlus, Check } from "lucide-react";
+import { splitList } from "@/lib/text";
 import { supabase } from "@/lib/supabase";
+import { Avatar } from "@/components/ui/Avatar";
 import { Modal } from "@/components/ui/Modal";
 import { BadgeChip } from "@/components/UserName";
 import type { UserBadge } from "@/types";
 
 export function ProfileModal() {
-  const { user, selectedProfile, setSelectedProfile, connections, handleConnect, handleAccept } = useDashboard();
+  const { user, selectedProfile, setSelectedProfile, connections, handleConnect, handleAccept, handleRemoveConnection } = useDashboard();
 
   // Badges are fetched per modal open rather than joined onto every profile query —
   // it's user-initiated and modal-scoped, so one extra query is cheaper than widening
@@ -37,6 +39,14 @@ export function ProfileModal() {
   const isMe = selectedProfile.id === user?.id;
   const connection = isMe ? undefined : connections.find((c) => c.requester_id === selectedProfile.id || c.recipient_id === selectedProfile.id);
   const askedMe = connection?.status === "pending" && connection.recipient_id === user?.id;
+  const isAccepted = connection?.status === "accepted";
+  const skills = splitList(selectedProfile.skills);
+  const interests = splitList(selectedProfile.interests);
+
+  const endConnection = () => {
+    if (!connection || (isAccepted && !confirm(`Remove ${selectedProfile.full_name} from your connections?`))) return;
+    handleRemoveConnection(connection.id, isAccepted ? "remove the connection" : askedMe ? "decline the request" : "withdraw the request");
+  };
 
   return (
     <Modal
@@ -44,10 +54,10 @@ export function ProfileModal() {
       labelledBy="profile-modal-title"
       size="sm"
       showClose={false}
-      className="flex flex-col items-center overflow-hidden"
+      className="flex flex-col items-center"
     >
         {/* Header / Cover */}
-        <div className="h-24 w-full bg-brand-gradient relative flex justify-end p-2">
+        <div className="h-24 w-full shrink-0 bg-brand-gradient relative flex justify-end p-2">
           <button
             onClick={() => setSelectedProfile(null)}
             aria-label="Close profile"
@@ -58,11 +68,8 @@ export function ProfileModal() {
         </div>
 
         {/* Avatar */}
-        <div className="w-20 h-20 bg-surface border-4 border-surface rounded-full overflow-hidden shadow-md -mt-10 relative z-10 shrink-0 flex items-center justify-center">
-          {selectedProfile.avatar_url
-            ? <img src={selectedProfile.avatar_url} alt={selectedProfile.full_name || ""} className="w-full h-full object-cover" />
-            : <span className="text-3xl font-bold text-primary-600">{selectedProfile.full_name?.charAt(0)}</span>
-          }
+        <div className="relative z-10 -mt-10 shrink-0 rounded-full border-4 border-surface bg-surface shadow-md">
+          <Avatar src={selectedProfile.avatar_url} name={selectedProfile.full_name} size="xl" className="ring-0" />
         </div>
 
         {/* Info */}
@@ -92,25 +99,25 @@ export function ProfileModal() {
           )}
 
           <div className="mt-4 p-4 bg-canvas border border-edge-soft rounded-xl text-left space-y-4">
-            {selectedProfile.skills && (
+            {skills.length > 0 && (
               <div>
                 <p className="text-xs text-muted font-medium mb-1">Skills</p>
                 <div className="flex flex-wrap gap-1">
-                  {selectedProfile.skills.split(",").map((s: string, i: number) => (
+                  {skills.map((s, i) => (
                     <span key={i} className="bg-surface text-primary-600 border border-edge text-xs font-medium px-1.5 py-0.5 rounded">
-                      {s.trim()}
+                      {s}
                     </span>
                   ))}
                 </div>
               </div>
             )}
-            {selectedProfile.interests && (
+            {interests.length > 0 && (
               <div>
                 <p className="text-xs text-muted font-medium mb-1">Interests</p>
                 <div className="flex flex-wrap gap-1">
-                  {selectedProfile.interests.split(",").map((s: string, i: number) => (
+                  {interests.map((s, i) => (
                     <span key={i} className="bg-surface text-emerald-600 dark:text-emerald-400 border border-edge text-xs font-medium px-1.5 py-0.5 rounded">
-                      {s.trim()}
+                      {s}
                     </span>
                   ))}
                 </div>
@@ -118,7 +125,7 @@ export function ProfileModal() {
             )}
             <div>
               <p className="text-xs text-muted font-medium mb-1">Bio</p>
-              <p className="text-xs font-medium text-fg-2 leading-relaxed">
+              <p className="whitespace-pre-wrap break-words text-xs font-medium text-fg-2 leading-relaxed">
                 {selectedProfile.bio || "No bio yet."}
               </p>
             </div>
@@ -138,8 +145,13 @@ export function ProfileModal() {
           {connection && !askedMe && (
             <div className="mt-6 w-full py-3 bg-surface-2 text-muted font-semibold rounded-xl border border-edge flex items-center justify-center gap-2 cursor-default">
               <Check className="w-4 h-4" />
-              {connection.status === "accepted" ? "Connected" : "Request sent"}
+              {isAccepted ? "Connected" : "Request sent"}
             </div>
+          )}
+          {connection && (
+            <button type="button" onClick={endConnection} className="mt-3 text-xs font-semibold text-muted hover:text-red-600 hover:underline dark:hover:text-red-400">
+              {isAccepted ? "Remove connection" : askedMe ? "Decline request" : "Withdraw request"}
+            </button>
           )}
         </div>
     </Modal>

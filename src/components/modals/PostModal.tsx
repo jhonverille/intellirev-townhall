@@ -15,7 +15,7 @@ export function PostModal() {
   if (!post) return null;
 
   return (
-    <Modal onClose={() => setViewPost(null)} label={`Post by ${post.author?.full_name ?? "a colleague"}`} size={post.image_url ? "xl" : "lg"} className="flex max-h-[90vh] flex-col overflow-hidden md:flex-row">
+    <Modal onClose={() => setViewPost(null)} label={`Post by ${post.author?.full_name ?? "a colleague"}`} size={post.image_url ? "xl" : "lg"} className="flex max-h-[90vh] sm:max-h-[90vh] flex-col overflow-hidden md:flex-row">
       {post.image_url && (
         <div className="flex max-h-[35vh] min-w-0 items-center justify-center bg-black/90 md:max-h-[90vh] md:flex-1">
           <img src={post.image_url} alt={`Picture posted by ${post.author?.full_name ?? "a colleague"}`} className="max-h-[35vh] w-full object-contain md:max-h-[90vh]" />

@@ -71,7 +71,7 @@ export function Modal({ onClose, children, label, labelledBy, size = "md", class
         aria-labelledby={labelledBy}
         tabIndex={-1}
         className={cn(
-          "relative w-full rounded-t-2xl border border-edge bg-surface shadow-2xl outline-none animate-in fade-in slide-in-from-bottom-4 duration-300 ease-out sm:rounded-2xl sm:zoom-in-95 sm:slide-in-from-bottom-0",
+          "relative max-h-[100dvh] w-full overflow-y-auto rounded-t-2xl border border-edge bg-surface shadow-2xl outline-none animate-in fade-in slide-in-from-bottom-4 duration-300 ease-out sm:max-h-[calc(100dvh-2rem)] sm:rounded-2xl sm:zoom-in-95 sm:slide-in-from-bottom-0",
           sizes[size],
           className
         )}

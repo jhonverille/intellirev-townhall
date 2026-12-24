@@ -99,7 +99,7 @@ export function CommentInput({ postId, parentId, onPosted }: { postId: string; p
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) submit(); }}
         />
-        <div className="absolute right-9 top-1/2 -translate-y-1/2"><StickerPicker align="right" onInsert={(code) => setValue(appendShortcode(value, code))} /></div>
+        <div className="absolute inset-y-0 right-9 flex items-center"><StickerPicker align="right" onInsert={(code) => setValue(appendShortcode(value, code))} /></div>
         <button type="button" onClick={submit} disabled={!value.trim()} aria-label={parentId ? "Send reply" : "Send comment"} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-primary-600 transition-colors hover:text-primary-800 disabled:text-faint">
           <Send className="h-4 w-4" aria-hidden />
         </button>

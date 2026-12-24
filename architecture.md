@@ -15,15 +15,16 @@ Townhall is an internal employee network: Next.js 15 (App Router), React 19, Tai
 | `/login` | `src/app/login/page.tsx` | Sign in, sign up, request a reset link. |
 | `/reset-password` | `src/app/reset-password/page.tsx` | Where the reset link lands. Public. |
 
-`src/middleware.ts` sends signed-out and inactive people to `/login`.
+`src/middleware.ts` sends signed-out and inactive people to `/login`, and signed-in people away from it.
 
 ## Where things are
 
 - `src/context/DashboardContext.tsx`: the shape of the dashboard state and the `useDashboard()` hook. No logic.
 - `src/components/sections/`: one panel per tab. `widgets/`: the sidebars. `modals/`: dialogs. `posts/`: a post, its text and its comments, shared by the feed and the post dialog.
-- `src/components/ui/`: `Modal`, `Avatar`, `Skeleton`. Use `Modal` for every dialog.
+- `src/components/ui/`: `Modal`, `Avatar`, `Picture`, `Skeleton`. Use `Modal` for every dialog, and `Picture` for a picture from an address someone typed.
+- `src/lib/supabase.ts`: the shared client, and a separate one for password resets whose links open on any device.
 - `src/lib/queries.ts`: the select strings. Use these instead of writing a new one with an embedded profile.
-- `src/lib/notify.ts`: `notify()` shows a toast; `failed(action, error)` shows an error and tells the caller to stop. Every request must handle its error.
+- `src/lib/notify.ts`: `notify()` shows a toast; `failed(action, error)` shows an error in plain words and tells the caller to stop. A new unique or length rule needs its own wording there. Every request must handle its error.
 - `src/lib/contentType.tsx`: icon, label and verb for movie, game and sticker.
 - `src/types/index.ts`: types for the database rows.
 
@@ -35,13 +36,13 @@ Migrations are in `supabase/migrations/`, and `supabase/schema.sql` is a dump of
 |---|---|
 | `profiles` | One per account. New ones start inactive; `approved_at` is set the first time an admin switches one on. |
 | `posts`, `post_comments`, `post_likes`, `comment_likes`, `post_reactions`, `post_saves`, `post_shares` | A share has `is_share`, `shared_post_id` and `share_comment`, never a copy of the original's text. |
-| `internal_content`, `perk_links` | Perks and stickers. Links are apart so only owners and admins can read them. |
+| `internal_content`, `perk_links` | Perks and stickers. Links are apart so only owners and admins can read them. `is_active = false` hides an item; a perk without a link cannot be bought. |
 | `user_inventory`, `purchases` | What someone owns is in `user_inventory`. `purchases` is only a log of receipts. |
-| `ledger` | Every coin movement. |
+| `ledger` | Every coin movement, from the 1,000 starting coins on. It adds up to the balance. |
 | `departments`, `department_members` | `profiles.department` is kept in step by triggers; do not write it from the app. |
 | `badges`, `user_badges` | Taking a badge back sets `revoked_at`, so filter on `revoked_at is null`. |
 | `connections`, `notifications` | A notification has `type`, `message`, `source_id` and `is_read`. |
-| `platform_features` | Menu items an admin can hide: `key`, `label`, `category`, `is_active`. |
+| `platform_features` | Parts of the app an admin can hide (`isOn()` in the dashboard): `key`, `label`, `category`, `is_active`. |
 | `marketplace_items` | History of the removed Employee Exchange. The app has no access. |
 
 ### Changes that go through a function
@@ -53,6 +54,7 @@ Migrations are in `supabase/migrations/`, and `supabase/schema.sql` is a dump of
 | `admin_adjust_coins` | Adds or removes coins with a reason. The only way to change a balance by hand. |
 | `admin_transfer_member`, `admin_set_department_head` | Move someone; choose a head. |
 | `react_to_post`, `get_post_reaction_summary` | Sticker reactions. |
+| `admin_list_emails` | The sign-in emails, for admins only. |
 | `grant_badge`, `revoke_badge`, `set_featured_badge` | Badges. |
 | `is_admin`, `is_active_user`, `is_department_head` | Checks for use in policies. |
 

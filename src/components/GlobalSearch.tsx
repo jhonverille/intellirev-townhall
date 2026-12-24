@@ -13,7 +13,9 @@ interface Results { people: Profile[]; posts: Post[]; perks: Perk[]; error: bool
 
 /** Search box in the header. Below `md` it is a drawer, opened by the header's search button. */
 export function GlobalSearch({ isMobileOpen, onDone }: { isMobileOpen: boolean; onDone: () => void }) {
-  const { setSelectedProfile, setSelectedPerk, openPostById } = useDashboard();
+  const { setSelectedProfile, setSelectedPerk, openPostById, isOn } = useDashboard();
+  const hasPerks = isOn("wallet");
+  const scope = hasPerks ? "Search people, posts and perks" : "Search people and posts";
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Results | null>(null); // null while searching
   const [isOpen, setIsOpen] = useState(false);
@@ -42,15 +44,15 @@ export function GlobalSearch({ isMobileOpen, onDone }: { isMobileOpen: boolean; 
       const [a, b, c] = await Promise.all([
         people.order("full_name").limit(5),
         posts.order("created_at", { ascending: false }).limit(3),
-        supabase.from("internal_content").select("*").neq("content_type", "sticker").ilike("title", likePattern(text)).limit(3),
+        supabase.from("internal_content").select("*").neq("content_type", "sticker").ilike("title", likePattern(text)).limit(10),
       ]);
       if (cancelled) return;
       const error = a.error ?? b.error ?? c.error;
       if (error) console.error("search:", error.message);
-      setResults({ people: (a.data ?? []) as Profile[], posts: (b.data ?? []) as unknown as Post[], perks: (c.data ?? []) as Perk[], error: !!error });
+      setResults({ people: (a.data ?? []) as Profile[], posts: (b.data ?? []) as unknown as Post[], perks: ((c.data ?? []) as Perk[]).filter((p) => hasPerks && p.is_active !== false).slice(0, 3), error: !!error });
     }, 300);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [text]);
+  }, [text, hasPerks]);
 
   const pick = (action: () => void) => {
     setIsOpen(false);
@@ -79,8 +81,8 @@ export function GlobalSearch({ isMobileOpen, onDone }: { isMobileOpen: boolean; 
         <input
           ref={inputRef}
           type="search"
-          aria-label="Search people, posts and perks"
-          placeholder="Search people, posts and perks…"
+          aria-label={scope}
+          placeholder={`${scope}…`}
           maxLength={100}
           className="w-full rounded-xl border border-transparent bg-surface-2 py-2 pl-10 pr-4 text-sm text-fg placeholder:text-faint transition-all duration-200 hover:bg-surface-3 focus:border-primary-300 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-primary-500/15"
           value={query}

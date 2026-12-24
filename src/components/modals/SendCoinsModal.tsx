@@ -8,10 +8,14 @@ import { Modal } from "@/components/ui/Modal";
 import { notify } from "@/lib/notify";
 
 export function SendCoinsModal() {
+  return useDashboard().isSendCoinsModalOpen ? <SendCoinsDialog /> : null;
+}
+
+/** Exists only while it is open, so it always starts empty. */
+function SendCoinsDialog() {
   const {
     balance,
     allUsers,
-    isSendCoinsModalOpen,
     setIsSendCoinsModalOpen,
     handleSendCoins,
   } = useDashboard();
@@ -21,37 +25,23 @@ export function SendCoinsModal() {
   const [note, setNote] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  if (!isSendCoinsModalOpen) return null;
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!recipientId) {
-      notify("Please select a recipient.");
-      return;
-    }
     const transferAmount = Number(amount);
     if (!Number.isInteger(transferAmount) || transferAmount < 1) {
       notify("Enter a whole number of coins.", "error");
       return;
     }
-    if (transferAmount > balance) {
-      notify("Insufficient balance.");
-      return;
-    }
 
     setIsSubmitting(true);
-    if (await handleSendCoins(recipientId, transferAmount, note.trim())) {
-      setRecipientId("");
-      setAmount("");
-      setNote("");
-    }
+    await handleSendCoins(recipientId, transferAmount, note.trim()); // closes this when it works
     setIsSubmitting(false);
   };
 
   const selectedRecipient = allUsers.find((u) => u.id === recipientId);
 
   return (
-    <Modal onClose={() => setIsSendCoinsModalOpen(false)} labelledBy="send-coins-title" size="md" className="overflow-hidden">
+    <Modal onClose={() => setIsSendCoinsModalOpen(false)} labelledBy="send-coins-title" size="md">
         {/* Header */}
         <div className="flex items-center px-6 py-4 pr-14 border-b border-edge-soft">
           <h3 id="send-coins-title" className="text-lg font-semibold text-fg flex items-center gap-2">

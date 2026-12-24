@@ -1,14 +1,16 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { sendPasswordReset, supabase } from "@/lib/supabase";
 import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Lock, Mail, User, ChevronRight } from "lucide-react";
 
-import { notify } from "@/lib/notify";
+import { explain, notify } from "@/lib/notify";
 
 const INACTIVE_MESSAGE = "Your account isn't active. If you just signed up, an admin needs to approve it first.";
+
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true);
@@ -35,16 +37,17 @@ export default function AuthPage() {
     }
     setLoading(true);
     setError(null);
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
+    const { error } = await sendPasswordReset(email);
     setLoading(false);
-    if (error) setError(error.message);
+    if (error) setError(sentence(explain(error)));
     else notify(`If an account exists for ${email}, a reset link is on its way.`, "info");
   };
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
+    const fullName = formData.fullName.trim();
+    if (!isLogin && !fullName) return setError("Enter your full name.");
+    if (!isLogin && formData.password.length < 8) return setError("Use a password of at least 8 characters.");
     setLoading(true);
     setError(null);
 
@@ -67,7 +70,7 @@ export default function AuthPage() {
           password: formData.password,
           options: {
             data: {
-              full_name: formData.fullName,
+              full_name: fullName,
             },
           },
         });
@@ -82,7 +85,7 @@ export default function AuthPage() {
         setIsLogin(true);
       }
     } catch (err: any) {
-      setError(err.message);
+      setError(sentence(explain(err)));
     } finally {
       setLoading(false);
     }
@@ -110,12 +113,15 @@ export default function AuthPage() {
               {!isLogin && (
                 <>
                   <div>
-                    <label className="block text-xs font-medium text-muted mb-2">Full Name</label>
+                    <label htmlFor="full-name" className="block text-xs font-medium text-muted mb-2">Full Name</label>
                     <div className="relative group">
                       <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted group-focus-within:text-primary-500 transition-colors" />
                       <input
+                        id="full-name"
                         type="text"
                         required
+                        maxLength={100}
+                        autoComplete="name"
                         placeholder="John Doe"
                         className="w-full bg-canvas border border-edge rounded-xl py-3 pl-11 pr-4 text-sm text-fg placeholder:text-faint focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all"
                         value={formData.fullName}
@@ -127,12 +133,14 @@ export default function AuthPage() {
               )}
 
               <div>
-                <label className="block text-xs font-medium text-muted mb-2">Email Address</label>
+                <label htmlFor="email" className="block text-xs font-medium text-muted mb-2">Email Address</label>
                 <div className="relative group">
                   <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted group-focus-within:text-primary-500 transition-colors" />
                   <input
+                    id="email"
                     type="email"
                     required
+                    autoComplete="email"
                     placeholder="name@company.com"
                     className="w-full bg-canvas border border-edge rounded-xl py-3 pl-11 pr-4 text-sm text-fg placeholder:text-faint focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all"
                     value={formData.email}
@@ -143,7 +151,7 @@ export default function AuthPage() {
 
               <div>
                 <div className="mb-2 flex items-center justify-between">
-                  <label className="block text-xs font-medium text-muted">Password</label>
+                  <label htmlFor="password" className="block text-xs font-medium text-muted">Password{!isLogin && " (at least 8 characters)"}</label>
                   {isLogin && (
                     <button type="button" onClick={handleForgotPassword} disabled={loading} className="text-xs font-medium text-primary-600 hover:underline disabled:opacity-50">
                       Forgot password?
@@ -153,8 +161,10 @@ export default function AuthPage() {
                 <div className="relative group">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted group-focus-within:text-primary-500 transition-colors" />
                   <input
+                    id="password"
                     type="password"
                     required
+                    autoComplete={isLogin ? "current-password" : "new-password"}
                     placeholder="••••••••"
                     className="w-full bg-canvas border border-edge rounded-xl py-3 pl-11 pr-4 text-sm text-fg placeholder:text-faint focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all"
                     value={formData.password}
@@ -164,7 +174,7 @@ export default function AuthPage() {
               </div>
 
               {error && (
-                <div className="bg-red-50 dark:bg-red-500/15 text-red-600 dark:text-red-400 p-3 rounded-xl text-xs font-medium border border-red-100 dark:border-red-500/30 italic">
+                <div role="alert" className="bg-red-50 dark:bg-red-500/15 text-red-600 dark:text-red-400 p-3 rounded-xl text-xs font-medium border border-red-100 dark:border-red-500/30 italic">
                   ⚠ {error}
                 </div>
               )}
@@ -184,7 +194,8 @@ export default function AuthPage() {
             <p className="text-sm text-muted">
               {isLogin ? "New to the platform?" : "Already have an account?"}
               <button
-                onClick={() => setIsLogin(!isLogin)}
+                type="button"
+                onClick={() => { setIsLogin(!isLogin); setError(null); }}
                 className="ml-2 text-primary-600 font-semibold hover:underline"
               >
                 {isLogin ? "Sign Up" : "Log In"}

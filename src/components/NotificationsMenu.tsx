@@ -16,13 +16,14 @@ const KINDS: Record<string, { icon: LucideIcon; tint: string }> = {
   transfer: { icon: Coins, tint: "bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400" },
   dept_request: { icon: Building2, tint: "bg-primary-100 text-primary-600" },
   dept_accepted: { icon: UserCheck, tint: "bg-teal-100 text-teal-600 dark:bg-teal-500/15 dark:text-teal-400" },
+  signup_request: { icon: UserPlus, tint: "bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400" },
   badge_granted: { icon: Trophy, tint: "bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-400" },
 };
 const OTHER = { icon: Bell, tint: "bg-surface-2 text-muted" };
 
 /** Bell button and panel. On phones the panel spans the header, so it never runs off the screen. */
 export function NotificationsMenu() {
-  const { notifications, connections, markAllNotificationsAsRead, handleNotificationClick, handleAccept, handleDecline } = useDashboard();
+  const { notifications, connections, markAllNotificationsAsRead, handleNotificationClick, handleAccept, handleRemoveConnection } = useDashboard();
   const [isOpen, setIsOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const unread = notifications.filter((n) => !n.is_read).length;
@@ -82,7 +83,7 @@ export function NotificationsMenu() {
                       <div className="flex gap-3">{body}</div>
                       <div className="ml-11 mt-2 flex gap-2">
                         <button type="button" onClick={() => handleAccept(n.source_id!)} className="flex items-center gap-1 rounded-lg bg-primary-600 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-primary-700"><Check className="h-3 w-3" aria-hidden /> Accept</button>
-                        <button type="button" onClick={() => handleDecline(n.source_id!)} className="flex items-center gap-1 rounded-lg bg-surface-3 px-3 py-1 text-xs font-medium text-fg-2 transition-colors hover:bg-edge"><X className="h-3 w-3" aria-hidden /> Decline</button>
+                        <button type="button" onClick={() => handleRemoveConnection(n.source_id!, "decline the request")} className="flex items-center gap-1 rounded-lg bg-surface-3 px-3 py-1 text-xs font-medium text-fg-2 transition-colors hover:bg-edge"><X className="h-3 w-3" aria-hidden /> Decline</button>
                       </div>
                     </div>
                   ) : (

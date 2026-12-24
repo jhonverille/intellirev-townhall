@@ -23,7 +23,7 @@ function Person({ person }: { person?: Profile }) {
 }
 
 export function NetworkWidget() {
-  const { user, allUsers, connections, handleConnect, handleAccept, handleDecline, isDataLoading } = useDashboard();
+  const { user, allUsers, connections, handleConnect, handleAccept, handleRemoveConnection, isDataLoading } = useDashboard();
   const incoming = connections.filter((c) => c.status === "pending" && c.recipient_id === user?.id);
   const accepted = connections.filter((c) => c.status === "accepted");
   const suggestions = useMemo(() => {
@@ -44,7 +44,7 @@ export function NetworkWidget() {
                 <Person person={c.requester} />
                 <div className="flex gap-1">
                   <button type="button" onClick={() => handleAccept(c.id)} aria-label={`Accept ${c.requester?.full_name}`} title="Accept" className="rounded-lg bg-primary-600 p-2 text-white transition-colors hover:bg-primary-700"><Check className="h-3.5 w-3.5" aria-hidden /></button>
-                  <button type="button" onClick={() => handleDecline(c.id)} aria-label={`Decline ${c.requester?.full_name}`} title="Decline" className="rounded-lg bg-surface-3 p-2 text-fg-2 transition-colors hover:bg-edge"><X className="h-3.5 w-3.5" aria-hidden /></button>
+                  <button type="button" onClick={() => handleRemoveConnection(c.id, "decline the request")} aria-label={`Decline ${c.requester?.full_name}`} title="Decline" className="rounded-lg bg-surface-3 p-2 text-fg-2 transition-colors hover:bg-edge"><X className="h-3.5 w-3.5" aria-hidden /></button>
                 </div>
               </div>
             ))}

@@ -18,7 +18,7 @@ import path from "node:path";
 const IMAGE = "public.ecr.aws/supabase/postgres:17.6.1.084";
 // Last migration already included in supabase/schema.sql. Later ones are applied on top,
 // so a migration is tested before it reaches the live project.
-const SNAPSHOT_VERSION = "20261223180000";
+const SNAPSHOT_VERSION = "20261224120000";
 const CONTAINER = `townhall-dbtest-${process.pid}`;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 

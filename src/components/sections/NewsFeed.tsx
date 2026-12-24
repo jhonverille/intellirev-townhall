@@ -8,6 +8,7 @@ import { StickerPicker } from "@/components/PostReactions";
 import { appendShortcode } from "@/components/StickerText";
 import { Avatar } from "@/components/ui/Avatar";
 import { PostSkeleton } from "@/components/ui/Skeleton";
+import { cn } from "@/lib/cn";
 import { notify } from "@/lib/notify";
 
 const MAX_IMAGE_MB = 10; // the limit of the post_images storage bucket
@@ -62,7 +63,7 @@ function Composer() {
 }
 
 export function NewsFeed() {
-  const { profile, posts, activeTab, setActiveTab, savedPostIds, isFeedLoading, hasFeedFailed, hasMorePosts, isLoadingMorePosts, loadMorePosts } = useDashboard();
+  const { profile, posts, activeTab, setActiveTab, savedPostIds, isFeedLoading, hasFeedFailed, hasMorePosts, isLoadingMorePosts, loadMorePosts, isOn } = useDashboard();
   const isSaved = activeTab === "saved_posts";
   const isPopular = activeTab === "feed_popular";
   // Removing a bookmark takes the post off the Saved tab at once.
@@ -81,6 +82,23 @@ export function NewsFeed() {
           {isSaved ? "Posts you bookmarked to come back to." : isPopular ? "The most-liked posts across the company." : "Here’s what’s new across the company."}
         </p>
       </div>
+
+      {/* From `lg` the sidebar has both. */}
+      {!isSaved && isOn("news_feed") && isOn("popular_posts") && (
+        <div className="flex gap-1 rounded-xl border border-edge bg-surface p-1 shadow-sm lg:hidden">
+          {([["feed", "Latest"], ["feed_popular", "Popular"]] as const).map(([tab, label]) => (
+            <button
+              key={tab}
+              type="button"
+              aria-pressed={activeTab === tab}
+              onClick={() => setActiveTab(tab)}
+              className={cn("flex-1 rounded-lg py-2 text-sm font-medium transition-colors", activeTab === tab ? "bg-primary-50 text-primary-700" : "text-muted hover:text-fg")}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {activeTab === "feed" && <Composer />}
 

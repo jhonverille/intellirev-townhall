@@ -3,12 +3,13 @@
 import React from "react";
 import type { Badge, Department, Perk, Profile } from "@/types";
 
+export type AdminUser = Profile & { email?: string };
 export type AdminPerk = Perk & { content_url: string };
 export type AdminDepartment = Department & { head_id: string | null; is_active: boolean };
 export interface Feature { key: string; label: string; is_active: boolean }
 
 export interface AdminData {
-  users: Profile[];
+  users: AdminUser[];
   departments: AdminDepartment[];
   perks: AdminPerk[];
   badges: Badge[];

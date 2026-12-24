@@ -8,17 +8,19 @@ const FEED_TABS: ActiveTab[] = ["feed", "feed_popular"];
 
 /** Bottom navigation for screens below `lg`, where the sidebar is hidden. */
 export function MobileTabBar() {
-  const { activeTab, setActiveTab, handleOpenDept, appFeatures } = useDashboard();
+  const { activeTab, setActiveTab, handleOpenDept, isOn } = useDashboard();
 
+  // Popular has no button of its own here: the feed switches between the two.
+  const isPopularOnly = !isOn("news_feed") && isOn("popular_posts");
   type Tab = { key: string; tab: ActiveTab; label: string; icon: typeof Newspaper; isActive: boolean };
   const allTabs: Tab[] = [
-    { key: "news_feed", tab: "feed", label: "Feed", icon: Newspaper, isActive: FEED_TABS.includes(activeTab) },
+    { key: isPopularOnly ? "popular_posts" : "news_feed", tab: isPopularOnly ? "feed_popular" : "feed", label: "Feed", icon: Newspaper, isActive: FEED_TABS.includes(activeTab) },
     { key: "departments", tab: "departments", label: "Teams", icon: Users, isActive: activeTab === "departments" },
     { key: "wallet", tab: "wallet", label: "Wallet", icon: Wallet, isActive: activeTab === "wallet" },
     { key: "saved_posts", tab: "saved_posts", label: "Saved", icon: Bookmark, isActive: activeTab === "saved_posts" },
     { key: "people", tab: "profile", label: "Profile", icon: User, isActive: activeTab === "profile" },
   ];
-  const tabs = allTabs.filter((t) => appFeatures[t.key] !== false);
+  const tabs = allTabs.filter((t) => isOn(t.key));
 
   return (
     <nav
