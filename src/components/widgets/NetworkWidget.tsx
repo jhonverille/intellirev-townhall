@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { Check, UserPlus, Users, X } from "lucide-react";
+import { Check, UserPlus, X } from "lucide-react";
 import { useDashboard } from "@/context/DashboardContext";
 import { Avatar } from "@/components/ui/Avatar";
 import { ListSkeleton } from "@/components/ui/Skeleton";
@@ -34,7 +34,7 @@ export function NetworkWidget() {
 
   return (
     <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-sm">
-      <h3 className="flex items-center gap-2 border-b border-edge-soft bg-canvas/50 p-5 text-sm font-semibold text-fg"><Users className="h-4 w-4 text-primary-600" aria-hidden /> My Network</h3>
+      <h3 className="border-b border-edge-soft p-5 text-2xl text-fg">My Network</h3>
       <div className="space-y-4 p-4">
         {incoming.length > 0 && (
           <div className="space-y-2">
@@ -43,7 +43,7 @@ export function NetworkWidget() {
               <div key={c.id} className="flex items-center justify-between gap-2 rounded-xl border border-primary-100 bg-primary-50/50 p-2">
                 <Person person={c.requester} />
                 <div className="flex gap-1">
-                  <button type="button" onClick={() => handleAccept(c.id)} aria-label={`Accept ${c.requester?.full_name}`} title="Accept" className="rounded-lg bg-primary-600 p-2 text-white transition-colors hover:bg-primary-700"><Check className="h-3.5 w-3.5" aria-hidden /></button>
+                  <button type="button" onClick={() => handleAccept(c.id)} aria-label={`Accept ${c.requester?.full_name}`} title="Accept" className="rounded-lg bg-ink p-2 text-ink-fg transition-colors hover:bg-primary-600"><Check className="h-3.5 w-3.5" aria-hidden /></button>
                   <button type="button" onClick={() => handleRemoveConnection(c.id, "decline the request")} aria-label={`Decline ${c.requester?.full_name}`} title="Decline" className="rounded-lg bg-surface-3 p-2 text-fg-2 transition-colors hover:bg-edge"><X className="h-3.5 w-3.5" aria-hidden /></button>
                 </div>
               </div>

@@ -70,7 +70,7 @@ export function GlobalSearch({ isMobileOpen, onDone }: { isMobileOpen: boolean; 
       ref={boxRef}
       onKeyDown={(e) => { if (e.key === "Escape") { setIsOpen(false); onDone(); } }}
       className={cn(
-        "md:relative md:mx-6 md:block md:max-w-xl md:flex-1 md:border-0 md:bg-transparent md:p-0 md:shadow-none",
+        "md:relative md:mx-2 md:mr-auto md:block md:max-w-xl md:flex-1 md:border-0 md:bg-transparent md:p-0 md:shadow-none",
         isMobileOpen
           ? "absolute inset-x-0 top-full border-b border-edge bg-surface p-3 shadow-md animate-in fade-in slide-in-from-top-1 duration-200"
           : "hidden"
@@ -84,7 +84,7 @@ export function GlobalSearch({ isMobileOpen, onDone }: { isMobileOpen: boolean; 
           aria-label={scope}
           placeholder={`${scope}…`}
           maxLength={100}
-          className="w-full rounded-xl border border-transparent bg-surface-2 py-2 pl-10 pr-4 text-sm text-fg placeholder:text-faint transition-all duration-200 hover:bg-surface-3 focus:border-primary-300 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-primary-500/15"
+          className="w-full rounded-xl border border-transparent bg-surface-2 py-2 pl-10 pr-4 text-sm text-fg transition-all duration-200 hover:bg-surface-3 focus:border-primary-300 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-primary-500/15"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onFocus={() => text && setIsOpen(true)}

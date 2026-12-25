@@ -18,7 +18,7 @@ export function PostHeader({ post }: { post: Post }) {
           <UserName profile={post.author} className="font-semibold text-fg" />
           {post.is_share && " shared a post"}
         </p>
-        <p className="text-2xs text-muted">{formatDateTime(post.created_at)}</p>
+        <p className="mt-0.5 font-mono text-2xs uppercase text-muted">{formatDateTime(post.created_at)}</p>
       </div>
     </div>
   );

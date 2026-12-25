@@ -67,7 +67,7 @@ export default function AdminDashboard() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-canvas" role="status">
         {loadFailed
-          ? <><p className="text-sm text-muted">The admin panel didn’t load.</p><button type="button" onClick={() => window.location.reload()} className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white">Try again</button></>
+          ? <><p className="text-sm text-muted">The admin panel didn’t load.</p><button type="button" onClick={() => window.location.reload()} className="rounded-lg bg-ink px-4 py-2 text-sm font-medium uppercase tracking-wider text-ink-fg">Try again</button></>
           : <RefreshCcw className="h-8 w-8 animate-spin text-primary-600" aria-label="Loading" />}
       </div>
     );
@@ -76,9 +76,9 @@ export default function AdminDashboard() {
   const { Tab } = TABS[current];
   return (
     <div className="min-h-screen bg-canvas">
-      <header className="sticky top-0 z-50 border-b border-edge bg-surface">
+      <header className="sticky top-0 z-50 border-b border-edge bg-canvas">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <h1 className="text-lg font-semibold tracking-tight text-fg">Admin Panel</h1>
+          <h1 className="text-3xl text-fg">Admin Panel</h1>
           <button type="button" onClick={() => router.push("/")} className="flex items-center gap-1.5 text-sm font-medium text-muted hover:text-primary-600"><ArrowLeft className="h-4 w-4" aria-hidden /> Back to Townhall</button>
         </div>
       </header>
@@ -91,7 +91,7 @@ export default function AdminDashboard() {
               type="button"
               onClick={() => setCurrent(i)}
               aria-current={i === current ? "page" : undefined}
-              className={cn("flex shrink-0 items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-colors", i === current ? "bg-primary-600 text-white" : "bg-surface-2 text-fg-2 hover:bg-surface-3")}
+              className={cn("flex shrink-0 items-center gap-3 rounded border px-4 py-3 text-sm uppercase tracking-wide transition-colors", i === current ? "border-ink bg-ink text-ink-fg" : "border-edge text-fg-2 hover:border-edge-strong hover:text-fg")}
             >
               <Icon className="h-4 w-4" aria-hidden /> {label}
             </button>

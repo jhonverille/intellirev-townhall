@@ -25,7 +25,7 @@ export function MobileTabBar() {
   return (
     <nav
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-edge bg-surface/90 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-md lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-edge bg-canvas pb-[env(safe-area-inset-bottom,0px)] lg:hidden"
     >
       <ul className="mx-auto flex max-w-lg items-stretch justify-around px-2">
         {tabs.map(({ key, tab, label, icon: Icon, isActive }) => (
@@ -39,17 +39,17 @@ export function MobileTabBar() {
               }}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "flex w-full flex-col items-center gap-1 py-2.5 text-2xs font-medium transition-colors duration-150",
+                "flex w-full flex-col items-center gap-1 py-2.5 font-mono text-2xs uppercase transition-colors duration-150",
                 isActive ? "text-primary-600" : "text-muted hover:text-fg"
               )}
             >
               <span
                 className={cn(
-                  "flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-200",
+                  "flex h-7 w-12 items-center justify-center rounded transition-colors duration-200",
                   isActive && "bg-primary-50"
                 )}
               >
-                <Icon className="h-5 w-5" strokeWidth={isActive ? 2.25 : 2} aria-hidden />
+                <Icon className="h-5 w-5" aria-hidden />
               </span>
               {label}
             </button>

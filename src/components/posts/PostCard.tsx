@@ -20,7 +20,7 @@ export function PostCard({ post }: { post: Post }) {
   const saved = savedPostIds.has(post.id);
   // A share may lose its comment, but a post must keep some text or its picture.
   const canSave = !!editText?.trim() || post.is_share || !!post.image_url;
-  const iconButton = "rounded-full p-1.5 text-muted transition-colors hover:bg-surface-3 hover:text-fg";
+  const iconButton = "rounded p-1.5 text-muted transition-colors hover:bg-surface-3 hover:text-fg";
 
   const saveEdit = async () => {
     setIsSaving(true);
@@ -29,7 +29,7 @@ export function PostCard({ post }: { post: Post }) {
   };
 
   return (
-    <article className="rounded-2xl border border-edge bg-surface shadow-sm transition-shadow hover:shadow-md">
+    <article className="rounded-2xl border border-edge bg-surface">
       <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-5 sm:px-6">
         <PostHeader post={post} />
         <div className="flex shrink-0 items-center">
@@ -81,8 +81,8 @@ export function PostCard({ post }: { post: Post }) {
               className="w-full resize-y rounded-xl border border-primary-300 bg-canvas px-4 py-3 text-sm text-fg focus:outline-none focus:ring-2 focus:ring-primary-500"
             />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setEditText(null)} className="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-semibold text-fg-2 transition-colors hover:bg-surface-3"><X className="h-3 w-3" aria-hidden /> Cancel</button>
-              <button type="button" onClick={saveEdit} disabled={isSaving || !canSave} className="flex items-center gap-1.5 rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-primary-700 disabled:opacity-50"><Check className="h-3 w-3" aria-hidden /> Save</button>
+              <button type="button" onClick={() => setEditText(null)} className="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium uppercase tracking-wider text-fg-2 transition-colors hover:bg-surface-3"><X className="h-3 w-3" aria-hidden /> Cancel</button>
+              <button type="button" onClick={saveEdit} disabled={isSaving || !canSave} className="flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-medium uppercase tracking-wider text-ink-fg transition-colors hover:bg-primary-600 disabled:opacity-50"><Check className="h-3 w-3" aria-hidden /> Save</button>
             </div>
           </div>
         )}
@@ -93,11 +93,11 @@ export function PostCard({ post }: { post: Post }) {
       <div className="border-t border-edge-soft px-5 py-3"><ReactionRow post={post} /></div>
 
       <div className="flex items-center border-t border-edge-soft">
-        <button type="button" onClick={() => setShowComments(!showComments)} aria-expanded={showComments} className={cn("flex flex-1 items-center justify-center gap-2 py-3 text-sm font-semibold transition-colors hover:bg-surface-2 hover:text-primary-600", showComments ? "text-primary-600" : "text-muted")}>
+        <button type="button" onClick={() => setShowComments(!showComments)} aria-expanded={showComments} className={cn("flex flex-1 items-center justify-center gap-2 py-3 text-xs font-medium uppercase tracking-wider transition-colors hover:bg-surface-2 hover:text-primary-600", showComments ? "text-primary-600" : "text-muted")}>
           <MessageCircle className="h-4 w-4" aria-hidden /> Comment{post.comments_count > 0 && ` (${post.comments_count})`}
         </button>
-        <div className="h-8 w-px bg-surface-2" />
-        <button type="button" onClick={() => setShareModalPost(post)} disabled={post.is_share && !post.shared_post} className="flex flex-1 items-center justify-center gap-2 py-3 text-sm font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-50">
+        <div className="h-11 w-px bg-edge-soft" />
+        <button type="button" onClick={() => setShareModalPost(post)} disabled={post.is_share && !post.shared_post} className="flex flex-1 items-center justify-center gap-2 py-3 text-xs font-medium uppercase tracking-wider text-muted transition-colors hover:bg-surface-2 hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-50">
           <Share2 className="h-4 w-4" aria-hidden /> Share{post.shares_count > 0 && ` (${post.shares_count})`}
         </button>
       </div>

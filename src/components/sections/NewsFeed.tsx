@@ -24,7 +24,7 @@ function Composer() {
           aria-label="Share an update"
           placeholder="Share an update or milestone…"
           maxLength={5000}
-          className="flex-1 resize-none rounded-xl border border-edge bg-canvas px-4 py-2 text-sm text-fg shadow-inner transition-all focus:outline-none focus:ring-2 focus:ring-primary-500"
+          className="flex-1 resize-none rounded-xl border border-edge bg-canvas px-4 py-2 text-sm text-fg transition-all focus:outline-none focus:ring-2 focus:ring-primary-500"
           value={newPostContent}
           onChange={(e) => setNewPostContent(e.target.value)}
         />
@@ -46,14 +46,14 @@ function Composer() {
               }}
             />
           </label>
-          {newPostImage && <button type="button" onClick={() => setNewPostImage(null)} className="text-xs text-red-500 hover:underline">Remove</button>}
+          {newPostImage && <button type="button" onClick={() => setNewPostImage(null)} className="text-xs text-red-600 dark:text-red-400 hover:underline">Remove</button>}
           <StickerPicker onInsert={(code) => setNewPostContent(appendShortcode(newPostContent, code))} />
         </div>
         <button
           type="button"
           onClick={handleCreatePost}
           disabled={isPosting || (!newPostContent.trim() && !newPostImage)}
-          className="shrink-0 rounded-xl bg-primary-600 px-6 py-2 text-sm font-semibold text-white shadow-md transition-all hover:bg-primary-700 active:scale-95 disabled:opacity-50"
+          className="shrink-0 rounded-xl bg-ink px-6 py-2 text-sm font-medium uppercase tracking-wider text-ink-fg transition-all hover:bg-primary-600 active:scale-95 disabled:opacity-50"
         >
           {isPosting ? "Posting…" : "Post"}
         </button>
@@ -74,11 +74,12 @@ export function NewsFeed() {
 
   return (
     <>
-      <div className="px-1">
-        <h2 className="text-xl font-semibold tracking-tight text-fg">
+      <div className="border-b border-edge pb-6">
+        <p className="eyebrow text-primary-600">{new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}</p>
+        <h2 className="mt-3 text-balance text-5xl text-fg xl:text-6xl">
           {isSaved ? "Saved posts" : isPopular ? "Popular posts" : `${greeting}, ${profile?.full_name?.split(" ")[0] || "there"}`}
         </h2>
-        <p className="mt-0.5 text-sm text-muted">
+        <p className="mt-2 text-sm text-muted">
           {isSaved ? "Posts you bookmarked to come back to." : isPopular ? "The most-liked posts across the company." : "Here’s what’s new across the company."}
         </p>
       </div>
@@ -106,7 +107,7 @@ export function NewsFeed() {
       {hasFeedFailed && (
         <div className="rounded-2xl border border-edge bg-surface p-12 text-center shadow-sm">
           <p className="text-sm font-medium text-fg">The posts didn’t load</p>
-          <button type="button" onClick={() => setActiveTab(activeTab)} className="mt-3 rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-700">Try again</button>
+          <button type="button" onClick={() => setActiveTab(activeTab)} className="mt-3 rounded-lg bg-ink px-4 py-2 text-sm font-medium uppercase tracking-wider text-ink-fg transition-colors hover:bg-primary-600">Try again</button>
         </div>
       )}
       {!isFeedLoading && !hasFeedFailed && !hasMorePosts && shown.length === 0 && (
@@ -119,7 +120,7 @@ export function NewsFeed() {
 
       {hasMorePosts && (
         <div className="flex justify-center pb-4 pt-2">
-          <button type="button" onClick={loadMorePosts} disabled={isLoadingMorePosts} className="rounded-xl border border-edge bg-surface px-6 py-2.5 text-sm font-semibold text-fg-2 shadow-sm transition-all hover:border-primary-400 hover:bg-primary-50 hover:text-primary-700 disabled:cursor-not-allowed disabled:opacity-60">
+          <button type="button" onClick={loadMorePosts} disabled={isLoadingMorePosts} className="rounded-xl border border-edge bg-surface px-6 py-2.5 text-sm font-medium uppercase tracking-wider text-fg-2 shadow-sm transition-all hover:border-primary-400 hover:bg-primary-50 hover:text-primary-700 disabled:cursor-not-allowed disabled:opacity-60">
             {isLoadingMorePosts ? "Loading…" : "Load more posts"}
           </button>
         </div>

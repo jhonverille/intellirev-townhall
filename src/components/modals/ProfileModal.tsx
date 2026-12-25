@@ -57,24 +57,24 @@ export function ProfileModal() {
       className="flex flex-col items-center"
     >
         {/* Header / Cover */}
-        <div className="h-24 w-full shrink-0 bg-brand-gradient relative flex justify-end p-2">
+        <div className="h-24 w-full shrink-0 bg-brand relative flex justify-end p-2">
           <button
             onClick={() => setSelectedProfile(null)}
             aria-label="Close profile"
-            className="h-8 w-8 bg-black/20 hover:bg-black/40 text-white rounded-full flex items-center justify-center backdrop-blur-md transition-colors shadow-sm"
+            className="h-8 w-8 bg-black/40 hover:bg-black/60 text-white rounded flex items-center justify-center transition-colors"
           >
             <X className="w-4 h-4" aria-hidden />
           </button>
         </div>
 
         {/* Avatar */}
-        <div className="relative z-10 -mt-10 shrink-0 rounded-full border-4 border-surface bg-surface shadow-md">
+        <div className="relative z-10 -mt-10 shrink-0 border border-edge bg-surface p-1">
           <Avatar src={selectedProfile.avatar_url} name={selectedProfile.full_name} size="xl" className="ring-0" />
         </div>
 
         {/* Info */}
         <div className="pt-2 pb-6 px-6 w-full text-center">
-          <h2 id="profile-modal-title" className="text-xl font-semibold text-fg mb-0.5 flex items-center justify-center gap-1.5">
+          <h2 id="profile-modal-title" className="mt-2 text-3xl text-fg mb-0.5 flex items-center justify-center gap-1.5">
             {selectedProfile.full_name}
             {selectedProfile.featured_badge && (
               <BadgeChip badge={selectedProfile.featured_badge} size="sm" iconOnly />
@@ -136,7 +136,7 @@ export function ProfileModal() {
             <button
               type="button"
               onClick={() => (connection ? handleAccept(connection.id) : handleConnect(selectedProfile.id))}
-              className="mt-6 w-full py-3 bg-primary-600 text-white font-semibold rounded-xl hover:bg-primary-700 shadow-lg shadow-primary-600/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+              className="mt-6 w-full py-3 text-sm bg-ink text-ink-fg font-medium uppercase tracking-wider rounded-xl hover:bg-primary-600 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
             >
               <UserPlus className="w-4 h-4" />
               {askedMe ? "Accept request" : "Connect"}

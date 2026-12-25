@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
-import { Geist } from "next/font/google";
+import { Bebas_Neue, Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "@/components/Toaster";
 import "./globals.css";
 
-// Geist: a clean, contemporary sans with good screen rendering at UI sizes.
-const geist = Geist({ subsets: ["latin"], display: "swap" });
+// Tall condensed headings, a plain sans to read, and a typewriter face for small labels.
+const display = Bebas_Neue({ subsets: ["latin", "latin-ext"], weight: "400", display: "swap", variable: "--font-display" });
+const sans = Geist({ subsets: ["latin", "latin-ext"], display: "swap", variable: "--font-sans" });
+const mono = Geist_Mono({ subsets: ["latin", "latin-ext"], display: "swap", variable: "--font-mono" });
 
 export const metadata: Metadata = {
   title: "Townhall - Internal Employee Network",
@@ -21,11 +23,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={`${display.variable} ${sans.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
-      <body className={geist.className}>
+      <body>
         {children}
         <Toaster />
       </body>

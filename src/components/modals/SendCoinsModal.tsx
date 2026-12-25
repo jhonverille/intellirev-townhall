@@ -44,7 +44,7 @@ function SendCoinsDialog() {
     <Modal onClose={() => setIsSendCoinsModalOpen(false)} labelledBy="send-coins-title" size="md">
         {/* Header */}
         <div className="flex items-center px-6 py-4 pr-14 border-b border-edge-soft">
-          <h3 id="send-coins-title" className="text-lg font-semibold text-fg flex items-center gap-2">
+          <h3 id="send-coins-title" className="text-2xl text-fg flex items-center gap-2">
             <Coins className="w-5 h-5 text-primary-600" aria-hidden /> Send HR Coins
           </h3>
         </div>
@@ -57,7 +57,7 @@ function SendCoinsDialog() {
               <p className="text-xs font-medium text-primary-600">Your Balance</p>
               <p className="text-xs text-muted mt-0.5">Available for transfer</p>
             </div>
-            <span className="text-2xl font-bold text-primary-700 tabular-nums">{balance.toLocaleString()}¢</span>
+            <span className="display text-4xl text-primary-700">{balance.toLocaleString()}¢</span>
           </div>
 
           {/* Recipient Selection */}
@@ -98,7 +98,7 @@ function SendCoinsDialog() {
               />
             </div>
             {amount !== "" && amount > balance && (
-              <p className="text-xs text-red-500 flex items-center gap-1 mt-1 font-medium">
+              <p className="text-xs text-red-600 dark:text-red-400 flex items-center gap-1 mt-1 font-medium">
                 <ShieldAlert className="w-3.5 h-3.5" /> Insufficient balance
               </p>
             )}
@@ -134,14 +134,14 @@ function SendCoinsDialog() {
             <button
               type="button"
               onClick={() => setIsSendCoinsModalOpen(false)}
-              className="flex-1 bg-surface-2 hover:bg-surface-3 text-fg-2 py-3 rounded-xl text-sm font-semibold transition-all active:scale-95"
+              className="flex-1 bg-surface-2 hover:bg-surface-3 text-fg-2 py-3 rounded-xl text-sm font-medium uppercase tracking-wider transition-all active:scale-95"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting || !recipientId || amount === "" || amount <= 0 || amount > balance}
-              className="flex-1 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white py-3 rounded-xl text-sm font-semibold transition-all active:scale-95 flex items-center justify-center gap-2 shadow-md shadow-primary-200"
+              className="flex-1 bg-ink hover:bg-primary-600 disabled:opacity-50 text-ink-fg py-3 rounded-xl text-sm font-medium uppercase tracking-wider transition-all active:scale-95 flex items-center justify-center gap-2"
             >
               {isSubmitting ? "Sending..." : (
                 <>

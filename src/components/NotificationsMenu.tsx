@@ -56,7 +56,7 @@ export function NotificationsMenu() {
       {isOpen && (
         <div className="absolute inset-x-3 top-full z-[60] mt-2 overflow-hidden rounded-2xl border border-edge bg-surface shadow-2xl animate-in fade-in slide-in-from-top-2 duration-200 sm:left-auto sm:right-0 sm:mt-3 sm:w-80">
           <div className="flex items-center justify-between border-b border-edge-soft bg-canvas/50 p-4">
-            <h3 className="text-sm font-semibold text-fg">Notifications</h3>
+            <h3 className="text-xl text-fg">Notifications</h3>
             {unread > 0 && <button type="button" onClick={markAllNotificationsAsRead} className="text-xs font-medium text-primary-600 hover:underline">Mark all as read</button>}
           </div>
           <ul className="max-h-96 divide-y divide-edge-soft overflow-y-auto">
@@ -68,10 +68,10 @@ export function NotificationsMenu() {
               const canAnswer = n.type === "connection_request" && connections.some((c) => c.id === n.source_id && c.status === "pending");
               const body = (
                 <>
-                  <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full", tint)}><Icon className="h-4 w-4" aria-hidden /></span>
+                  <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded", tint)}><Icon className="h-4 w-4" aria-hidden /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-xs leading-snug text-fg-2">{n.message}</span>
-                    <span className="mt-1 block text-2xs font-medium text-muted">{formatDateTime(n.created_at)}</span>
+                    <span className="mt-1 block font-mono text-2xs text-muted">{formatDateTime(n.created_at)}</span>
                   </span>
                   {!n.is_read && <span className="h-2 w-2 shrink-0 self-center rounded-full bg-primary-500" aria-label="Unread" />}
                 </>
@@ -82,8 +82,8 @@ export function NotificationsMenu() {
                     <div className="p-4">
                       <div className="flex gap-3">{body}</div>
                       <div className="ml-11 mt-2 flex gap-2">
-                        <button type="button" onClick={() => handleAccept(n.source_id!)} className="flex items-center gap-1 rounded-lg bg-primary-600 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-primary-700"><Check className="h-3 w-3" aria-hidden /> Accept</button>
-                        <button type="button" onClick={() => handleRemoveConnection(n.source_id!, "decline the request")} className="flex items-center gap-1 rounded-lg bg-surface-3 px-3 py-1 text-xs font-medium text-fg-2 transition-colors hover:bg-edge"><X className="h-3 w-3" aria-hidden /> Decline</button>
+                        <button type="button" onClick={() => handleAccept(n.source_id!)} className="flex items-center gap-1 rounded-lg bg-ink px-3 py-1 text-xs font-medium uppercase tracking-wider text-ink-fg transition-colors hover:bg-primary-600"><Check className="h-3 w-3" aria-hidden /> Accept</button>
+                        <button type="button" onClick={() => handleRemoveConnection(n.source_id!, "decline the request")} className="flex items-center gap-1 rounded-lg bg-surface-3 px-3 py-1 text-xs font-medium uppercase tracking-wider text-fg-2 transition-colors hover:bg-edge"><X className="h-3 w-3" aria-hidden /> Decline</button>
                       </div>
                     </div>
                   ) : (

@@ -92,23 +92,21 @@ export default function AuthPage() {
   };
 
   return (
-    <div className="relative min-h-screen bg-canvas flex items-center justify-center p-4 font-sans">
+    <div className="relative grid min-h-screen bg-canvas lg:grid-cols-2">
+      <div className="bg-brand hidden border-r border-edge lg:block" aria-hidden />
       <ThemeToggle className="absolute right-4 top-4" />
-      <div className="w-full max-w-md">
+      <div className="m-auto w-full max-w-md px-4 py-16">
         {/* Logo Section */}
-        <div className="text-center mb-8">
-          <div className="w-16 h-16 bg-primary-600 rounded-2xl flex items-center justify-center text-white font-bold text-3xl mx-auto shadow-lg mb-4">
-            T
-          </div>
-          <h1 className="text-2xl font-semibold text-fg tracking-tight">Townhall</h1>
-          <p className="text-muted text-sm mt-1">
+        <div className="mb-8">
+          <h1 className="text-7xl text-fg sm:text-8xl">Townhall</h1>
+          <p className="eyebrow mt-2 text-primary-600">
             {isLogin ? "Welcome back to your workspace" : "Join your company's internal network"}
           </p>
         </div>
 
         {/* Auth Card */}
-        <div className="bg-surface rounded-2xl shadow-xl border border-edge overflow-hidden">
-          <div className="p-8">
+        <div className="bg-surface rounded border border-edge overflow-hidden">
+          <div className="p-6 sm:p-8">
             <form onSubmit={handleAuth} className="space-y-5">
               {!isLogin && (
                 <>
@@ -123,7 +121,7 @@ export default function AuthPage() {
                         maxLength={100}
                         autoComplete="name"
                         placeholder="John Doe"
-                        className="w-full bg-canvas border border-edge rounded-xl py-3 pl-11 pr-4 text-sm text-fg placeholder:text-faint focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all"
+                        className="w-full bg-canvas border border-edge rounded-xl py-3 pl-11 pr-4 text-sm text-fg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all"
                         value={formData.fullName}
                         onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                       />
@@ -142,7 +140,7 @@ export default function AuthPage() {
                     required
                     autoComplete="email"
                     placeholder="name@company.com"
-                    className="w-full bg-canvas border border-edge rounded-xl py-3 pl-11 pr-4 text-sm text-fg placeholder:text-faint focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all"
+                    className="w-full bg-canvas border border-edge rounded-xl py-3 pl-11 pr-4 text-sm text-fg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all"
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   />
@@ -166,7 +164,7 @@ export default function AuthPage() {
                     required
                     autoComplete={isLogin ? "current-password" : "new-password"}
                     placeholder="••••••••"
-                    className="w-full bg-canvas border border-edge rounded-xl py-3 pl-11 pr-4 text-sm text-fg placeholder:text-faint focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all"
+                    className="w-full bg-canvas border border-edge rounded-xl py-3 pl-11 pr-4 text-sm text-fg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all"
                     value={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                   />
@@ -182,7 +180,7 @@ export default function AuthPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-primary-600 hover:bg-primary-700 text-white py-4 rounded-xl text-sm font-semibold shadow-lg shadow-primary-200 flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-70"
+                className="w-full bg-ink hover:bg-primary-600 text-ink-fg py-4 rounded-xl text-sm font-medium uppercase tracking-wider flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-70"
               >
                 {loading ? "Authenticating..." : (isLogin ? "Sign In" : "Create Account")}
                 <ChevronRight className="w-4 h-4" />
@@ -205,7 +203,7 @@ export default function AuthPage() {
         </div>
 
         {/* Footer info */}
-        <p className="text-center text-muted text-xs mt-8">
+        <p className="text-muted text-xs mt-6">
           By continuing, you agree to our Internal Network Guidelines.
         </p>
       </div>

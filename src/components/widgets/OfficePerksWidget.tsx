@@ -16,9 +16,9 @@ export function OfficePerksWidget() {
 
   return (
     <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-sm">
-      <div className="border-b border-edge-soft bg-canvas/50 p-5">
-        <h3 className="font-semibold text-fg">Office Perks</h3>
-        <p className="text-xs font-medium text-muted">Movies and games you can unlock with coins</p>
+      <div className="border-b border-edge-soft p-5">
+        <h3 className="text-2xl text-fg">Office Perks</h3>
+        <p className="mt-1 text-xs text-muted">Movies and games you can unlock with coins</p>
       </div>
       <div className="space-y-2 p-4">
         {perks.length === 0 && isDataLoading && <ListSkeleton rows={2} />}
@@ -30,7 +30,7 @@ export function OfficePerksWidget() {
             onClick={() => setSelectedPerk(perk)}
             className={cn("group flex w-full gap-4 rounded-xl border p-3 text-left transition-colors", owned.has(perk.id) ? "border-primary-100 bg-primary-50/50" : "border-transparent hover:border-edge-soft hover:bg-surface-2")}
           >
-            <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-edge bg-surface shadow-sm transition-transform group-hover:scale-105">
+            <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-edge bg-canvas">
               <Picture src={perk.thumbnail_url} className="h-full w-full object-cover" fallback={contentTypeIcon(perk.content_type, "w-7 h-7")} />
             </span>
             <span className="min-w-0 flex-1 self-center">
@@ -45,7 +45,7 @@ export function OfficePerksWidget() {
           </button>
         ))}
         {hasMorePerks && (
-          <button type="button" onClick={loadMorePerks} disabled={isLoadingMorePerks} className="w-full rounded-xl border border-dashed border-edge py-2 text-xs font-semibold text-muted transition-all hover:border-primary-400 hover:bg-primary-50 hover:text-primary-600 disabled:opacity-50">
+          <button type="button" onClick={loadMorePerks} disabled={isLoadingMorePerks} className="w-full rounded-xl border border-dashed border-edge py-2 text-xs font-medium uppercase tracking-wider text-muted transition-all hover:border-primary-400 hover:bg-primary-50 hover:text-primary-600 disabled:opacity-50">
             {isLoadingMorePerks ? "Loading…" : "Load more perks"}
           </button>
         )}
