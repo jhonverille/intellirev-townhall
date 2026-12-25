@@ -27,11 +27,13 @@ import {
 } from "lucide-react";
 import { useDashboard } from "@/context/DashboardContext";
 import { supabase } from "@/lib/supabase";
-import { notify } from "@/lib/notify";
+import { explain, notify } from "@/lib/notify";
+import { splitList } from "@/lib/text";
 import { cn } from "@/lib/cn";
 import { contentTypeIcon, contentTypeLabel, CONTENT_TYPES } from "@/lib/contentType";
 import { BadgeChip } from "@/components/UserName";
 import { Avatar } from "@/components/ui/Avatar";
+import { Picture } from "@/components/ui/Picture";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { InventoryItem } from "@/types";
 
@@ -67,7 +69,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 function Chips({ value, empty, tone = "primary" }: { value?: string; empty: string; tone?: "primary" | "emerald" }) {
-  const items = (value ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const items = splitList(value);
   if (items.length === 0) return <p className="text-sm text-faint">{empty}</p>;
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -106,6 +108,8 @@ export function ProfileSection() {
     handleLogout,
     setActiveTab,
     setSelectedPerk,
+    openPostById,
+    isOn,
   } = useDashboard();
 
   const isEditingProfile = profileForm !== null;
@@ -147,8 +151,8 @@ export function ProfileSection() {
       { key: "avatar", label: "Add a photo", done: !!profile?.avatar_url },
       { key: "location", label: "Add your location", done: !!profile?.location },
       { key: "bio", label: "Write a short bio", done: !!profile?.bio },
-      { key: "skills", label: "List your skills", done: !!profile?.skills },
-      { key: "interests", label: "Share your interests", done: !!profile?.interests },
+      { key: "skills", label: "List your skills", done: splitList(profile?.skills).length > 0 },
+      { key: "interests", label: "Share your interests", done: splitList(profile?.interests).length > 0 },
     ];
     const done = checks.filter((c) => c.done).length;
     return { percent: Math.round((done / checks.length) * 100), missing: checks.filter((c) => !c.done) };
@@ -179,7 +183,7 @@ export function ProfileSection() {
   };
 
   const stats = [
-    { label: "Coins", value: `${balance.toLocaleString()}¢`, icon: Coins, tint: "bg-primary-50 text-primary-600", onClick: () => setActiveTab("wallet") },
+    ...(isOn("wallet") ? [{ label: "Coins", value: `${balance.toLocaleString()}¢`, icon: Coins, tint: "bg-primary-50 text-primary-600", onClick: () => setActiveTab("wallet") }] : []),
     { label: "Connections", value: myConnections.length, icon: Users, tint: "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400", onClick: () => setTab("connections") },
     { label: "Posts", value: postCount, icon: MessageCircle, tint: "bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-400", onClick: () => setTab("activity") },
     { label: "Badges", value: myBadges.length, icon: Trophy, tint: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400", onClick: () => setTab("about") },
@@ -384,7 +388,7 @@ export function ProfileSection() {
                 </Field>
                 <Field label="Department">
                   <p className="text-sm font-medium text-fg">{profile?.department || <span className="font-normal text-faint">Not in a department yet</span>}</p>
-                  {isEditingProfile && (
+                  {isEditingProfile && isOn("departments") && (
                     <button type="button" onClick={() => setActiveTab("departments")} className="mt-1 text-xs font-medium text-primary-600 hover:underline">
                       Managed in Departments →
                     </button>
@@ -392,7 +396,7 @@ export function ProfileSection() {
                 </Field>
                 <Field label="Location">
                   {isEditingProfile ? (
-                    <input className={fieldClass} placeholder="e.g. Manila, PH" value={profileForm.location} onChange={(e) => setProfileForm({ ...profileForm, location: e.target.value })} />
+                    <input aria-label="Location" maxLength={100} className={fieldClass} placeholder="e.g. Manila, PH" value={profileForm.location} onChange={(e) => setProfileForm({ ...profileForm, location: e.target.value })} />
                   ) : (
                     <p className="text-sm font-medium text-fg">{profile?.location || <span className="font-normal text-faint">Not set</span>}</p>
                   )}
@@ -400,7 +404,7 @@ export function ProfileSection() {
                 <Field label="Skills">
                   {isEditingProfile ? (
                     <>
-                      <input className={fieldClass} placeholder="JavaScript, React, Figma" value={profileForm.skills} onChange={(e) => setProfileForm({ ...profileForm, skills: e.target.value })} />
+                      <input aria-label="Skills" maxLength={500} className={fieldClass} placeholder="JavaScript, React, Figma" value={profileForm.skills} onChange={(e) => setProfileForm({ ...profileForm, skills: e.target.value })} />
                       <p className="mt-1 text-xs text-muted">Separate with commas.</p>
                     </>
                   ) : (
@@ -410,7 +414,7 @@ export function ProfileSection() {
                 <Field label="Interests">
                   {isEditingProfile ? (
                     <>
-                      <input className={fieldClass} placeholder="Cooking, Hiking, Chess" value={profileForm.interests} onChange={(e) => setProfileForm({ ...profileForm, interests: e.target.value })} />
+                      <input aria-label="Interests" maxLength={500} className={fieldClass} placeholder="Cooking, Hiking, Chess" value={profileForm.interests} onChange={(e) => setProfileForm({ ...profileForm, interests: e.target.value })} />
                       <p className="mt-1 text-xs text-muted">Separate with commas.</p>
                     </>
                   ) : (
@@ -420,9 +424,9 @@ export function ProfileSection() {
               </div>
               <Field label="About">
                 {isEditingProfile ? (
-                  <textarea rows={4} className={cn(fieldClass, "resize-none")} placeholder="A few lines about what you do and what you care about." value={profileForm.bio} onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })} />
+                  <textarea aria-label="About" maxLength={1000} rows={4} className={cn(fieldClass, "resize-none")} placeholder="A few lines about what you do and what you care about." value={profileForm.bio} onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })} />
                 ) : (
-                  <p className="text-sm leading-relaxed text-fg-2">{profile?.bio || <span className="text-faint">Add a bio to let colleagues get to know you.</span>}</p>
+                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-fg-2">{profile?.bio || <span className="text-faint">Add a bio to let colleagues get to know you.</span>}</p>
                 )}
               </Field>
             </div>
@@ -447,7 +451,7 @@ export function ProfileSection() {
                       {items.map((item) => (
                           <button key={item.content_id} type="button" onClick={() => item.content && setSelectedPerk(item.content)} className="flex items-center gap-3 rounded-xl border border-edge bg-surface p-3 text-left transition-colors hover:bg-surface-2">
                             <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-edge-soft bg-canvas">
-                              {item.content?.thumbnail_url ? <img src={item.content.thumbnail_url} alt="" className="h-full w-full object-cover" /> : contentTypeIcon(item.content?.content_type, "h-6 w-6")}
+                              <Picture src={item.content?.thumbnail_url} className="h-full w-full object-cover" fallback={contentTypeIcon(item.content?.content_type, "h-6 w-6")} />
                             </div>
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-sm font-medium text-fg">{item.content?.title}</p>
@@ -495,7 +499,7 @@ export function ProfileSection() {
 
           {/* ----- Activity ----- */}
           {tab === "activity" && (
-            <div className="grid gap-8 lg:grid-cols-2">
+            <div className={cn("grid gap-8", isOn("wallet") && "lg:grid-cols-2")}>
               <div>
                 <h4 className="mb-3 text-sm font-medium text-fg-2">Recent posts</h4>
                 {recentPosts === null ? (
@@ -505,19 +509,21 @@ export function ProfileSection() {
                 ) : (
                   <ul className="space-y-2">
                     {recentPosts.map((p) => (
-                      <li key={p.id} className="rounded-xl border border-edge-soft bg-canvas/60 p-3">
+                      <li key={p.id}>
+                      <button type="button" onClick={() => openPostById(p.id)} className="w-full rounded-xl border border-edge-soft bg-canvas/60 p-3 text-left transition-colors hover:bg-surface-2">
                         <p className="line-clamp-2 text-sm text-fg">{p.is_share ? "Shared a post" : p.content || "Posted an image"}</p>
                         <div className="mt-1.5 flex items-center gap-3 text-xs text-muted">
                           <span>{new Date(p.created_at).toLocaleDateString([], { month: "short", day: "numeric" })}</span>
                           <span className="flex items-center gap-1"><ThumbsUp className="h-3 w-3" aria-hidden />{p.likes_count ?? 0}</span>
                           <span className="flex items-center gap-1"><MessageCircle className="h-3 w-3" aria-hidden />{p.comments_count ?? 0}</span>
                         </div>
+                      </button>
                       </li>
                     ))}
                   </ul>
                 )}
               </div>
-              <div>
+              {isOn("wallet") && <div>
                 <div className="mb-3 flex items-center justify-between">
                   <h4 className="text-sm font-medium text-fg-2">Recent coin activity</h4>
                   <button type="button" onClick={() => setActiveTab("wallet")} className="text-xs font-medium text-primary-600 hover:underline">Open wallet</button>
@@ -545,7 +551,7 @@ export function ProfileSection() {
                     })}
                   </ul>
                 )}
-              </div>
+              </div>}
             </div>
           )}
 
@@ -568,11 +574,13 @@ function AccountPanel({ email, onLogout }: { email?: string; onLogout: () => voi
     if (password !== confirm) return notify("The two passwords don’t match.", "error");
     setSaving(true);
     const { error } = await supabase.auth.updateUser({ password });
+    // Whoever knew the old password should not stay signed in with it.
+    const { error: others } = error ? { error: null } : await supabase.auth.signOut({ scope: "others" });
     setSaving(false);
-    if (error) return notify(`Could not update password: ${error.message}`, "error");
+    if (error) return notify(`Couldn’t update your password: ${explain(error)}`, "error");
     setPassword("");
     setConfirm("");
-    notify("Password updated.", "success");
+    notify(others ? "Password updated, but your other devices may still be signed in." : "Password updated. Your other devices are signed out.", others ? "info" : "success");
   };
 
   return (
@@ -593,10 +601,10 @@ function AccountPanel({ email, onLogout }: { email?: string; onLogout: () => voi
       <form onSubmit={changePassword} className="space-y-4">
         <h4 className="flex items-center gap-2 text-sm font-medium text-fg"><KeyRound className="h-4 w-4 text-muted" aria-hidden /> Change password</h4>
         <Field label="New password">
-          <input type="password" autoComplete="new-password" minLength={8} required className={fieldClass} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <input aria-label="New password" type="password" autoComplete="new-password" minLength={8} required className={fieldClass} value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <Field label="Confirm new password">
-          <input type="password" autoComplete="new-password" minLength={8} required className={fieldClass} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <input aria-label="Confirm new password" type="password" autoComplete="new-password" minLength={8} required className={fieldClass} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         </Field>
         <button type="submit" disabled={saving} className="rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-700 disabled:opacity-60">
           {saving ? "Saving…" : "Update password"}

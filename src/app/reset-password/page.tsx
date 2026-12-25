@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Lock, CircleCheck } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { explain } from "@/lib/notify";
+import { createResetClient, supabase } from "@/lib/supabase";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 type Status = "checking" | "ready" | "invalid" | "saving" | "done";
@@ -15,6 +16,8 @@ type Status = "checking" | "ready" | "invalid" | "saving" | "done";
 export default function ResetPasswordPage() {
   const router = useRouter();
   const [status, setStatus] = useState<Status>("checking");
+  const [email, setEmail] = useState<string>(); // whose password this changes
+  const [client, setClient] = useState(supabase); // signed in as that person
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -26,13 +29,29 @@ export default function ResetPasswordPage() {
       settled = true;
       setStatus(ok ? "ready" : "invalid");
     };
-    // The recovery link can arrive as a hash token or a PKCE code; either way a
-    // session appears shortly after load, and PASSWORD_RECOVERY fires.
-    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "PASSWORD_RECOVERY" || session) settle(true);
+    const link = new URLSearchParams(window.location.hash.slice(1));
+    const access_token = link.get("access_token");
+    const refresh_token = link.get("refresh_token");
+    const isRecovery = !!access_token && !!refresh_token && link.get("type") === "recovery";
+    const hasError = link.has("error") || new URLSearchParams(window.location.search).has("error");
+
+    if (hasError) return settle(false);
+    if (isRecovery) {
+      const recovery = createResetClient();
+      recovery.auth.setSession({ access_token, refresh_token }).then(({ data, error }) => {
+        window.history.replaceState(null, "", window.location.pathname); // the link must not stay in the history
+        setEmail(data.user?.email);
+        setClient(recovery);
+        settle(!error);
+      });
+      return;
+    }
+    // No link, or an older kind that the normal client has read by the time this first fires.
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setEmail(session?.user.email);
+      settle(!!session);
     });
-    supabase.auth.getSession().then(({ data }) => data.session && settle(true));
-    const timer = window.setTimeout(() => settle(false), 6000);
+    const timer = window.setTimeout(() => settle(false), 10000);
     return () => {
       sub.subscription.unsubscribe();
       window.clearTimeout(timer);
@@ -45,12 +64,17 @@ export default function ResetPasswordPage() {
     if (password.length < 8) return setError("Use at least 8 characters.");
     if (password !== confirm) return setError("The two passwords don’t match.");
     setStatus("saving");
-    const { error } = await supabase.auth.updateUser({ password });
+    const { error } = await client.auth.updateUser({ password });
     if (error) {
-      setError(error.message);
+      const reason = explain(error);
+      setError(reason.charAt(0).toUpperCase() + reason.slice(1));
       setStatus("ready");
       return;
     }
+    // Whoever knew the old password should not stay signed in with it.
+    await client.auth.signOut({ scope: "others" });
+    const { data: { session } } = await client.auth.getSession();
+    if (client !== supabase && session) await supabase.auth.setSession(session);
     setStatus("done");
     window.setTimeout(() => router.push("/"), 1500);
   };
@@ -65,7 +89,7 @@ export default function ResetPasswordPage() {
         <div className="mb-8 text-center">
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-600 text-2xl font-semibold text-white shadow-md">T</div>
           <h1 className="text-2xl font-semibold tracking-tight text-fg">Choose a new password</h1>
-          <p className="mt-1 text-sm text-muted">For your Townhall account</p>
+          <p className="mt-1 text-sm text-muted">{email && status !== "invalid" ? <>For <strong className="font-semibold text-fg">{email}</strong></> : "For your Townhall account"}</p>
         </div>
 
         <div className="rounded-2xl border border-edge bg-surface p-8 shadow-lg">

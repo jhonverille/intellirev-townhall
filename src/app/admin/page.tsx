@@ -29,18 +29,22 @@ export default function AdminDashboard() {
   const [loadFailed, setLoadFailed] = useState(false);
 
   const reload = useCallback(async () => {
-    const [users, departments, perks, badges, features] = await Promise.all([
+    const [users, departments, perks, badges, features, emails] = await Promise.all([
       supabase.from("profiles").select("*").order("full_name"),
       supabase.from("departments").select("*, head:profiles!departments_head_id_fkey(id, full_name, job_title)").order("name"),
       supabase.from("internal_content").select("*, link:perk_links(url)").order("created_at", { ascending: false }),
       supabase.from("badges").select("*").order("created_at", { ascending: false }),
       supabase.from("platform_features").select("*").order("label"),
+      supabase.rpc("admin_list_emails"),
     ]);
     const error = [users, departments, perks, badges, features].find((r) => r.error)?.error;
     setLoadFailed(!!error);
     if (failed("load the admin panel", error)) return;
+    // The panel is still useful without them.
+    if (emails.error) console.error("load the email addresses:", emails.error.message);
+    const emailOf = new Map(((emails.data ?? []) as { id: string; email: string }[]).map((e) => [e.id, e.email]));
     setData({
-      users: users.data!,
+      users: users.data!.map((u) => ({ ...u, email: emailOf.get(u.id) })),
       departments: departments.data!,
       perks: perks.data!.map(({ link, ...perk }) => ({ ...perk, content_url: link?.url ?? "" })),
       badges: badges.data!,

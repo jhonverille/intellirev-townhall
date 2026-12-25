@@ -86,6 +86,7 @@ export interface Perk {
   content_type: ContentType;
   thumbnail_url?: string;
   shortcode?: string | null;  // stickers only: the :name: used to type it inline
+  is_active: boolean;         // false when an admin took it off sale, or out of the sticker picker
   created_at: string;
 }
 

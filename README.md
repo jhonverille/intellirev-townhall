@@ -8,6 +8,7 @@ Townhall is an internal employee network: a place for company news, departments,
 - **Departments**: Employees ask to join, and the head or an admin approves.
 - **Search**: Find colleagues, posts and perks.
 - **Profiles**: Skills, location, badges and connections.
+- **Notifications**: Likes, comments, replies, coins, requests, and new sign-ups for admins.
 - **Admin panel**: Approve accounts, and manage employees, departments, perks, badges and the menu.
 
 ## Architecture & Tech Stack

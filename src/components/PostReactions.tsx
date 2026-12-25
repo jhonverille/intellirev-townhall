@@ -41,7 +41,7 @@ export function ReactionRow({ post, size = "md" }: { post: Post; size?: "sm" | "
           <button
             key={r.content_id ?? r.sticker_title}
             type="button"
-            disabled={busy || !sticker}
+            disabled={busy || !sticker || (sticker.is_active === false && !active)}
             onClick={() => sticker && handleReact(postId, sticker)}
             aria-pressed={active}
             title={r.sticker_title}
@@ -76,6 +76,7 @@ export function StickerPicker({
   align?: "left" | "right";
 }) {
   const { stickerCatalog, myReactions, isReacting, handleReact } = useDashboard();
+  const stickers = stickerCatalog.filter((s) => s.is_active !== false);
   const [open, setOpen] = useState(false);
   const insertMode = typeof onInsert === "function";
   const mine = new Set(postId ? myReactions[postId] ?? [] : []);
@@ -105,16 +106,17 @@ export function StickerPicker({
             role="dialog"
             aria-label="Choose a sticker"
             className={cn(
-              "absolute bottom-full z-20 mb-2 w-72 overflow-hidden rounded-xl border border-edge bg-surface shadow-lg animate-in fade-in zoom-in-95 duration-150",
-              align === "right" ? "right-0" : "left-0"
+              // On phones it is placed on the screen, above the menu bar, because there is no room beside the button.
+              "fixed inset-x-4 bottom-20 z-20 overflow-hidden rounded-xl border border-edge bg-surface shadow-lg animate-in fade-in duration-150 sm:absolute sm:bottom-full sm:mb-2 sm:w-72",
+              align === "right" ? "sm:left-auto sm:right-0" : "sm:left-0 sm:right-auto"
             )}
           >
             <div className="max-h-56 overflow-y-auto p-3 scrollbar-thin">
-              {stickerCatalog.length === 0 ? (
+              {stickers.length === 0 ? (
                 <p className="py-4 text-center text-xs text-muted">No stickers yet. An admin can add some in the admin panel.</p>
               ) : (
                 <div className="grid grid-cols-5 gap-2">
-                  {stickerCatalog.map((s) => {
+                  {stickers.map((s) => {
                     const active = mine.has(s.id);
                     return (
                       <button

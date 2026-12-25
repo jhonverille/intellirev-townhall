@@ -33,6 +33,7 @@ insert into public.user_inventory (user_id, content_id) values (:'alice', 'aaaaa
 insert into public.internal_content (id, title, price, content_type, transferable)
   values ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'Clap', 0, 'sticker', true);
 insert into public.internal_content (id, title, price, content_type) values ('a0000000-0000-0000-0000-00000000000a', 'Cheap Game', 10, 'game');
+insert into public.perk_links (content_id, url) values ('a0000000-0000-0000-0000-00000000000a', 'https://example.test/game');
 insert into public.posts (id, author_id, content) values ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', :'bob', 'hello');
 insert into public.posts (id, author_id, content) values ('bbbbbbbb-0000-0000-0000-bbbbbbbbbbbb', :'bob', 'second post');
 insert into public.departments (id, name, head_id) values ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'Ops', :'admin');
@@ -686,6 +687,94 @@ do $$ declare v_boss uuid; v_new uuid; v_admin uuid; v_dept uuid; n int; begin
   select count(*) into n from public.notifications where user_id = v_admin and type = 'dept_request' and message like '%Headless';
   if n = 1 then raise notice 'PASS H45 admins get requests when the head is switched off'; else raise notice 'FAIL H45 admin got % requests', n; end if;
 end $$;
+
+-- ---------- fixes from the 2026-12-24 feature test ----------
+update public.profiles set is_active = true;
+insert into public.internal_content (id, title, price, content_type) values
+  ('b0000000-0000-0000-0000-00000000000b', 'Linkless', 0, 'game'), ('b1000000-0000-0000-0000-00000000000b', 'Retired', 0, 'game'), ('b2000000-0000-0000-0000-00000000000b', 'Owned and retired', 0, 'game');
+insert into public.internal_content (id, title, price, content_type, is_active) values
+  ('b3000000-0000-0000-0000-00000000000b', 'Added hidden', 0, 'game', false), ('b4000000-0000-0000-0000-00000000000b', 'Old sticker', 0, 'sticker', false);
+insert into public.perk_links (content_id, url) select id, 'https://example.test/' from public.internal_content where title in ('Retired', 'Owned and retired');
+insert into public.user_inventory (user_id, content_id) values (:'bob', 'b2000000-0000-0000-0000-00000000000b');
+update public.internal_content set is_active = false where title in ('Retired', 'Owned and retired');
+delete from public.notifications;
+update public.internal_content set is_active = true where title = 'Added hidden';
+update public.internal_content set is_active = false where title = 'Added hidden';
+update public.internal_content set is_active = true where title = 'Added hidden';
+select case when count(*) = 1 then 'PASS H46 a perk added hidden is announced once, when it goes on sale' else 'FAIL H46 announced ' || count(*) || ' times' end
+  from public.notifications where user_id = :'bob' and type = 'new_perk';
+
+select pg_temp.act_as(:'bob') \g /dev/null
+set role authenticated;
+do $$ begin
+  perform public.purchase_perk('b0000000-0000-0000-0000-00000000000b');
+  raise notice 'FAIL E56 bought a perk with nothing to open';
+exception when others then if sqlerrm like '%no link yet%' then raise notice 'PASS E56 a perk without a link cannot be bought'; else raise notice 'FAIL E56 %', sqlerrm; end if; end $$;
+do $$ begin
+  perform public.purchase_perk('b1000000-0000-0000-0000-00000000000b');
+  raise notice 'FAIL E57 bought a perk that is off sale';
+exception when others then if sqlerrm like '%no longer available%' then raise notice 'PASS E57 a perk off sale cannot be bought'; else raise notice 'FAIL E57 %', sqlerrm; end if; end $$;
+do $$ declare v text; begin
+  select string_agg(title, ',') into v from public.internal_content where title in ('Retired', 'Owned and retired');
+  if v = 'Owned and retired' then raise notice 'PASS H47 a perk off sale is hidden, except from people who own it'; else raise notice 'FAIL H47 employee sees: %', v; end if;
+end $$;
+do $$ begin
+  perform public.react_to_post((select id from public.posts limit 1), 'b4000000-0000-0000-0000-00000000000b');
+  raise notice 'FAIL E58 reacted with a hidden sticker';
+exception when others then if sqlerrm like '%no longer available%' then raise notice 'PASS E58 a hidden sticker cannot be used'; else raise notice 'FAIL E58 %', sqlerrm; end if; end $$;
+do $$ begin
+  perform count(*) from public.admin_list_emails();
+  raise notice 'FAIL E59 an employee read everyone''s email';
+exception when others then raise notice 'PASS E59 employees cannot list email addresses'; end $$;
+do $$ begin
+  update public.profiles set bio = repeat('x', 1001) where id = auth.uid();
+  raise notice 'FAIL E60 an endless bio was saved';
+exception when others then raise notice 'PASS E60 profile text has a limit'; end $$;
+reset role;
+select pg_temp.act_as(:'admin') \g /dev/null
+set role authenticated;
+do $$ declare n int; begin
+  select count(*) into n from public.admin_list_emails() where email = 'bob@test';
+  if n = 1 then raise notice 'PASS H48 admins can see email addresses'; else raise notice 'FAIL H48 found %', n; end if;
+exception when others then raise notice 'FAIL H48 %', sqlerrm; end $$;
+do $$ declare n int; begin
+  select count(*) into n from public.internal_content where title in ('Retired', 'Owned and retired');
+  if n = 2 then raise notice 'PASS H49 admins still see perks that are off sale'; else raise notice 'FAIL H49 admin sees %', n; end if;
+end $$;
+reset role;
+
+insert into auth.users (id, email, raw_user_meta_data) values ('77777777-7777-7777-7777-777777777777', 'waiting@test.dev', '{"full_name": "Wanda"}');
+select case when count(*) = 1 then 'PASS H50 admins are told about a new account' else 'FAIL H50 admin got ' || count(*) end
+  from public.notifications where user_id = :'admin' and type = 'signup_request' and message like 'Wanda %';
+select case when count(*) = 0 then 'PASS E61 employees are not told about new accounts' else 'FAIL E61 ' || count(*) || ' employees were told' end
+  from public.notifications n join public.profiles p on p.id = n.user_id where n.type = 'signup_request' and p.role <> 'admin';
+select case when sum(l.amount) = p.balance then 'PASS H51 starting coins are in the history' else 'FAIL H51 history adds up to ' || coalesce(sum(l.amount), 0) end
+  from public.profiles p left join public.ledger l on l.user_id = p.id where p.full_name = 'Wanda' group by p.balance;
+insert into auth.users (id, email, raw_user_meta_data) values ('88888888-8888-8888-8888-888888888888', 'spam@test.dev', '{"full_name": "Spam"}');
+do $$ begin
+  delete from auth.users where id = '88888888-8888-8888-8888-888888888888';
+  if exists (select 1 from public.notifications where message like 'Spam %') then raise notice 'FAIL H54 reminder about a deleted account remains';
+  else raise notice 'PASS H54 an unwanted sign-up can be deleted'; end if;
+exception when others then raise notice 'FAIL H54 %', sqlerrm; end $$;
+do $$ begin
+  delete from auth.users where id = '11111111-1111-1111-1111-111111111111';
+  raise notice 'FAIL E62 an account with coin history was deleted';
+exception when foreign_key_violation then raise notice 'PASS E62 an account with coin history cannot be deleted'; end $$;
+update public.profiles set is_active = true where full_name = 'Wanda';
+select case when count(*) = 0 then 'PASS H52 approving someone clears the reminder' else 'FAIL H52 reminder still there' end from public.notifications where type = 'signup_request' and message like 'Wanda %';
+
+delete from public.notifications;
+insert into public.posts (id, author_id, content) values ('c0000000-0000-0000-0000-00000000000c', :'bob', 'reply test');
+insert into public.post_comments (id, post_id, user_id, content) values
+  ('c1000000-0000-0000-0000-00000000000c', 'c0000000-0000-0000-0000-00000000000c', :'alice', 'question'), ('c2000000-0000-0000-0000-00000000000c', 'c0000000-0000-0000-0000-00000000000c', :'bob', 'own comment');
+delete from public.notifications;
+insert into public.post_comments (post_id, user_id, content, parent_id) values
+  ('c0000000-0000-0000-0000-00000000000c', :'admin', 'answer', 'c1000000-0000-0000-0000-00000000000c'),
+  ('c0000000-0000-0000-0000-00000000000c', :'alice', 'to myself', 'c1000000-0000-0000-0000-00000000000c'),
+  ('c0000000-0000-0000-0000-00000000000c', :'admin', 'to the author', 'c2000000-0000-0000-0000-00000000000c');
+select case when string_agg(p.full_name || ': ' || message, ' | ' order by p.full_name, message) = 'Alice: Admin replied to your comment | Bob B: Admin commented on your post | Bob B: Alice commented on your post'
+            then 'PASS H53 a reply tells the person it answers, once' else 'FAIL H53 ' || coalesce(string_agg(p.full_name || ': ' || message, ' | ' order by p.full_name, message), 'nobody told') end
+  from public.notifications n join public.profiles p on p.id = n.user_id;
 
 -- ---------- as ANON (no login, public key only) ----------
 select set_config('request.jwt.claims', '{"role":"anon"}', false) \g /dev/null

@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { ArrowRightLeft, Award, CheckCircle2, Clock, Coins, Edit, Search, XCircle } from "lucide-react";
-import { DialogActions, DialogTitle, Field, iconButton, inputClass, Panel, primaryButton, type TabProps } from "@/components/admin/shared";
+import { type AdminUser, DialogActions, DialogTitle, Field, iconButton, inputClass, Panel, primaryButton, type TabProps } from "@/components/admin/shared";
 import { Avatar } from "@/components/ui/Avatar";
 import { Modal } from "@/components/ui/Modal";
 import { failed, notify } from "@/lib/notify";
@@ -10,7 +10,7 @@ import { supabase } from "@/lib/supabase";
 import type { Badge, Profile, UserBadge } from "@/types";
 
 type Dialog = "edit" | "coins" | "department" | "badges";
-interface DialogProps extends TabProps { person: Profile; onClose: () => void }
+interface DialogProps extends TabProps { person: AdminUser; onClose: () => void }
 
 const isWaiting = (u: Profile) => !u.is_active && !u.approved_at;
 
@@ -21,7 +21,7 @@ export function UsersTab({ data, reload }: TabProps) {
 
   const q = query.trim().toLowerCase();
   const shown = data.users
-    .filter((u) => !q || [u.full_name, u.job_title, u.department, u.role].some((v) => v?.toLowerCase().includes(q)))
+    .filter((u) => !q || [u.full_name, u.email, u.job_title, u.department, u.role].some((v) => v?.toLowerCase().includes(q)))
     .sort((a, b) => Number(isWaiting(b)) - Number(isWaiting(a)));
   const waiting = data.users.filter(isWaiting).length;
   const person = open && data.users.find((u) => u.id === open.id);
@@ -62,12 +62,13 @@ export function UsersTab({ data, reload }: TabProps) {
                 <td className="p-4">
                   <div className="flex items-center gap-3">
                     <Avatar src={u.avatar_url} name={u.full_name} size="sm" />
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-sm font-semibold text-fg">
                         {u.full_name}
                         {u.role === "admin" && <span className="ml-2 rounded bg-purple-100 px-1.5 py-0.5 text-xs font-medium text-purple-700 dark:bg-purple-500/15 dark:text-purple-400">Admin</span>}
                       </p>
                       <p className="text-xs text-muted">{u.job_title || "No job title"}</p>
+                      {u.email && <p className="break-all text-xs text-muted">{u.email}</p>}
                     </div>
                   </div>
                 </td>
@@ -125,8 +126,8 @@ function EditDialog({ person, reload, onClose }: DialogProps) {
     <Modal onClose={onClose} labelledBy="edit-user">
       <DialogTitle id="edit-user">Edit employee</DialogTitle>
       <form onSubmit={save} className="space-y-4 p-5">
-        <Field label="Full name"><input required pattern=".*\S.*" title="Enter a name" className={inputClass} value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></Field>
-        <Field label="Job title"><input className={inputClass} value={form.job_title} onChange={(e) => setForm({ ...form, job_title: e.target.value })} /></Field>
+        <Field label="Full name"><input required pattern=".*\S.*" title="Enter a name" maxLength={100} className={inputClass} value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></Field>
+        <Field label="Job title"><input maxLength={100} className={inputClass} value={form.job_title} onChange={(e) => setForm({ ...form, job_title: e.target.value })} /></Field>
         <Field label="Role" hint="Admins can open this panel and change everything in it.">
           <select className={inputClass} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Profile["role"] })}>
             <option value="employee">Employee</option>
@@ -188,14 +189,17 @@ function CoinsDialog({ person, reload, onClose }: DialogProps) {
 function DepartmentDialog({ person, data, reload, onClose }: DialogProps) {
   const active = data.departments.filter((d) => d.is_active);
   const [departmentId, setDepartmentId] = useState(active.find((d) => d.name === person.department)?.id ?? "");
+  const isRemoval = departmentId === "none";
   const [busy, setBusy] = useState(false);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    const { error } = await supabase.rpc("admin_transfer_member", { p_user_id: person.id, p_department_id: departmentId });
+    const { error } = await (isRemoval
+      ? supabase.from("department_members").delete().eq("user_id", person.id).eq("status", "accepted")
+      : supabase.rpc("admin_transfer_member", { p_user_id: person.id, p_department_id: departmentId }));
     if (!failed("change the department", error)) {
-      notify(`${person.full_name} is now in ${active.find((d) => d.id === departmentId)?.name}.`);
+      notify(`${person.full_name} is now in ${isRemoval ? "no department" : active.find((d) => d.id === departmentId)?.name}.`);
       onClose();
       await reload();
     }
@@ -210,10 +214,11 @@ function DepartmentDialog({ person, data, reload, onClose }: DialogProps) {
         <Field label="Move to">
           <select required className={inputClass} value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
             <option value="">Choose a department</option>
+            {person.department && <option value="none">No department</option>}
             {active.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         </Field>
-        <DialogActions onCancel={onClose} busy={busy} submit="Move" />
+        <DialogActions onCancel={onClose} busy={busy} submit={isRemoval ? "Remove" : "Move"} />
       </form>
     </Modal>
   );
@@ -254,7 +259,7 @@ function BadgesDialog({ person, data, onClose }: DialogProps) {
   const available: Badge[] = held ? data.badges.filter((b) => b.is_active && !held.some((g) => g.badge_id === b.id)) : [];
 
   return (
-    <Modal onClose={onClose} labelledBy="badges" size="sm" className="max-h-[90vh] overflow-y-auto">
+    <Modal onClose={onClose} labelledBy="badges" size="sm">
       <DialogTitle id="badges">Badges of {person.full_name}</DialogTitle>
       <div className="space-y-4 p-5">
         {held?.length === 0 && <p className="text-sm text-muted">No badges yet.</p>}

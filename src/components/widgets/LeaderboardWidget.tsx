@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { Trophy } from "lucide-react";
 import { useDashboard } from "@/context/DashboardContext";
 import { Avatar } from "@/components/ui/Avatar";
@@ -11,6 +11,7 @@ const MEDALS = ["text-amber-500", "text-slate-400", "text-amber-700"];
 
 /** Top coin holders. */
 export function LeaderboardWidget() {
+  const titleId = useId(); // it is on the page twice: beside the feed, and below it on phones
   const { allUsers, profile, user, setSelectedProfile, isDataLoading } = useDashboard();
 
   // allUsers excludes the signed-in user, so add their own profile back for ranking.
@@ -25,9 +26,9 @@ export function LeaderboardWidget() {
   }, [ranked, user?.id]);
 
   return (
-    <section className="rounded-2xl border border-edge bg-surface shadow-sm" aria-labelledby="leaderboard-title">
+    <section className="rounded-2xl border border-edge bg-surface shadow-sm" aria-labelledby={titleId}>
       <header className="flex items-center justify-between border-b border-edge-soft px-5 py-4">
-        <h3 id="leaderboard-title" className="flex items-center gap-2.5 text-sm font-semibold text-fg">
+        <h3 id={titleId} className="flex items-center gap-2.5 text-sm font-semibold text-fg">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400">
             <Trophy className="h-4 w-4" aria-hidden />
           </span>

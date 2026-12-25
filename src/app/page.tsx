@@ -21,6 +21,7 @@ import { NavItem } from "@/components/NavItem";
 import { NotificationsMenu } from "@/components/NotificationsMenu";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Avatar } from "@/components/ui/Avatar";
+import { PostSkeleton } from "@/components/ui/Skeleton";
 import { DepartmentsSection } from "@/components/sections/DepartmentsSection";
 import { NewsFeed } from "@/components/sections/NewsFeed";
 import { ProfileSection } from "@/components/sections/ProfileSection";
@@ -43,6 +44,12 @@ const PERKS_PAGE_SIZE = 4;
 type FeedQuery = "latest" | "popular" | "saved";
 const FEED_QUERIES: Partial<Record<ActiveTab, FeedQuery>> = { feed: "latest", feed_popular: "popular", saved_posts: "saved" };
 
+// The menu switch behind each tab, in the order they are tried when the wanted tab is switched off.
+// Your own profile has none: it is also where the password is changed.
+const TAB_FEATURES: Partial<Record<ActiveTab, string>> = {
+  feed: "news_feed", feed_popular: "popular_posts", saved_posts: "saved_posts", departments: "departments", wallet: "wallet",
+};
+
 function withId(set: Set<string>, id: string, present: boolean) {
   const next = new Set(set);
   if (present) next.add(id);
@@ -61,8 +68,8 @@ export default function Dashboard() {
   const [user, setUser] = useState<SupabaseUser | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [allUsers, setAllUsers] = useState<Profile[]>([]);
-  const [activeTab, setActiveTab] = useState<ActiveTab>("feed");
-  const [appFeatures, setAppFeatures] = useState<Record<string, boolean>>({});
+  const [chosenTab, setActiveTab] = useState<ActiveTab>("feed");
+  const [appFeatures, setAppFeatures] = useState<Record<string, boolean> | null>(null); // null until loaded
   const [isDataLoading, setIsDataLoading] = useState(true);
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
 
@@ -121,6 +128,10 @@ export default function Dashboard() {
 
   const myMembership = useMemo(() => myDeptRows.find((m) => m.status === "accepted") ?? null, [myDeptRows]);
   const myPendingDeptRequest = useMemo(() => myDeptRows.find((m) => m.status === "pending") ?? null, [myDeptRows]);
+
+  const isOn = (feature: string) => appFeatures?.[feature] !== false;
+  const isTabOn = (tab: ActiveTab) => { const feature = TAB_FEATURES[tab]; return !feature || isOn(feature); };
+  const activeTab = isTabOn(chosenTab) ? chosenTab : (Object.keys(TAB_FEATURES) as ActiveTab[]).find(isTabOn) ?? "profile";
 
   // =========================== Loading ===========================
 
@@ -190,9 +201,14 @@ export default function Dashboard() {
     refreshNotifications(uid), refreshConnections(uid), refreshDepartments(uid), refreshWallet(uid), refreshBadges(uid), refreshPeople(uid),
   ]);
 
+  const loadFeatures = async () => {
+    const { data, error } = await supabase.from("platform_features").select("key, is_active");
+    failed("load the menu", error);
+    setAppFeatures(Object.fromEntries((data ?? []).map((f) => [f.key, f.is_active])));
+  };
+
   const loadDashboard = async (uid: string) => {
-    const [features, saves, likes, commentLikes, reactions, stickers, firstPerks] = await Promise.all([
-      supabase.from("platform_features").select("key, is_active"),
+    const [saves, likes, commentLikes, reactions, stickers, firstPerks] = await Promise.all([
       supabase.from("post_saves").select("post_id").eq("user_id", uid),
       supabase.from("post_likes").select("post_id").eq("user_id", uid),
       supabase.from("comment_likes").select("comment_id").eq("user_id", uid),
@@ -201,10 +217,9 @@ export default function Dashboard() {
       perksPageQuery(0),
       refreshShared(uid),
     ]);
-    const problem = [features, saves, likes, commentLikes, reactions, stickers, firstPerks].find((r) => r.error);
+    const problem = [saves, likes, commentLikes, reactions, stickers, firstPerks].find((r) => r.error);
     failed("load everything on this page", problem?.error);
 
-    if (features.data) setAppFeatures(Object.fromEntries(features.data.map((f) => [f.key, f.is_active])));
     if (saves.data) setSavedPostIds(new Set(saves.data.map((s) => s.post_id)));
     if (likes.data) setLikedPostIds(new Set(likes.data.map((l) => l.post_id)));
     if (commentLikes.data) setLikedCommentIds(new Set(commentLikes.data.map((l) => l.comment_id)));
@@ -223,6 +238,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!user) return;
+    loadFeatures();
     loadDashboard(user.id);
 
     const channel = supabase
@@ -558,9 +574,9 @@ export default function Dashboard() {
     forgetRequest(connId);
   });
 
-  const handleDecline = async (connId: string) => {
+  const handleRemoveConnection = async (connId: string, action: string) => {
     const { error } = await supabase.from("connections").delete().eq("id", connId);
-    if (failed("decline the request", error)) return;
+    if (failed(action, error)) return;
     setConnections((prev) => prev.filter((c) => c.id !== connId));
     forgetRequest(connId);
   };
@@ -600,21 +616,25 @@ export default function Dashboard() {
 
   // =========================== Departments ===========================
 
+  // Ignores members that arrive after another department was opened.
+  const openDeptRef = useRef<string | null>(null);
+
   const fetchDeptMembers = async (deptId: string) => {
     const { data, error } = await supabase.from("department_members").select(`*, user:profiles(${PROFILE_FIELDS})`).eq("department_id", deptId).order("role");
-    if (!failed("load the members", error)) setDeptMembers(data as DepartmentMember[]);
+    if (openDeptRef.current === deptId && !failed("load the members", error)) setDeptMembers(data as DepartmentMember[]);
   };
 
   const handleOpenDept = async (deptId: string | null) => {
     setActiveTab("departments");
     setSelectedDeptId(deptId);
+    openDeptRef.current = deptId;
     setDeptMembers([]);
     // Someone may have been approved, moved or removed since the page was opened.
     const refreshed = refreshDepartments(user!.id);
     if (!deptId) return;
     setIsDeptLoading(true);
     await Promise.all([refreshed, fetchDeptMembers(deptId)]);
-    setIsDeptLoading(false);
+    if (openDeptRef.current === deptId) setIsDeptLoading(false);
   };
 
   // A change of membership also changes the department on the profile and possibly its head.
@@ -690,12 +710,19 @@ export default function Dashboard() {
       case "dept_accepted":
         await handleOpenDept(null);
         break;
+      case "signup_request":
+        router.push("/admin");
+        break;
       default: // connection_accepted, badge_granted
         setActiveTab("profile");
     }
   };
 
-  const handleLogout = async () => { await supabase.auth.signOut(); router.push("/login"); };
+  // Only this browser; the person may still be signed in on their phone.
+  const handleLogout = async () => {
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (!failed("log you out", error)) router.push("/login");
+  };
 
   if (!user) {
     return (
@@ -708,7 +735,7 @@ export default function Dashboard() {
 
   const contextValue: DashboardContextValue = {
     user, profile, isAdmin: profile?.role === "admin", balance: Number(profile?.balance ?? 0), allUsers,
-    activeTab, setActiveTab: openTab, appFeatures, isDataLoading, handleLogout,
+    activeTab, setActiveTab: openTab, isOn, isDataLoading, handleLogout,
     posts, isFeedLoading, hasFeedFailed, hasMorePosts, isLoadingMorePosts, loadMorePosts,
     newPostContent, setNewPostContent, newPostImage, setNewPostImage, isPosting, handleCreatePost,
     handleEditPost, handleShare, handleDeletePost, savedPostIds, handleToggleSave, likedPostIds, handleLike,
@@ -716,7 +743,7 @@ export default function Dashboard() {
     comments, loadComments, commentInputs, setCommentInputs, handlePostComment, handleDeleteComment, likedCommentIds, handleCommentLike,
     myReactions, postReactions, stickerCatalog, isReacting, handleReact,
     profileForm, setProfileForm, handleUpdateProfile, handleAvatarUpload, myBadges, handleSetFeaturedBadge,
-    connections, selectedProfile, setSelectedProfile, handleConnect, handleAccept, handleDecline,
+    connections, selectedProfile, setSelectedProfile, handleConnect, handleAccept, handleRemoveConnection,
     perks, hasMorePerks, isLoadingMorePerks, loadMorePerks, myInventory, perkLinks, selectedPerk, setSelectedPerk,
     isPurchasing, handlePurchase, transactions, isSendCoinsModalOpen, setIsSendCoinsModalOpen, handleSendCoins,
     departments, myMembership, myPendingDeptRequest, selectedDept: departments.find((d) => d.id === selectedDeptId) ?? null,
@@ -725,7 +752,6 @@ export default function Dashboard() {
   };
 
   const iconButton = "flex h-10 w-10 items-center justify-center rounded-xl transition-colors hover:bg-surface-2 hover:text-fg";
-  const on = (feature: string) => appFeatures[feature] !== false;
 
   return (
     <DashboardContext.Provider value={contextValue}>
@@ -782,30 +808,35 @@ export default function Dashboard() {
           <aside className="hidden lg:col-span-3 lg:block">
             <div className="sticky top-[4.25rem] space-y-6">
               <nav aria-label="Sections" className="select-none space-y-1 rounded-2xl border border-edge bg-surface p-3 shadow-sm">
-                <p className="eyebrow px-3 pb-1 pt-1">Feed</p>
-                {on("news_feed") && <NavItem icon={Newspaper} label="News Feed" active={activeTab === "feed"} onClick={() => openTab("feed")} />}
-                {on("popular_posts") && <NavItem icon={BarChart2} label="Popular" active={activeTab === "feed_popular"} onClick={() => openTab("feed_popular")} />}
-                {on("saved_posts") && <NavItem icon={Bookmark} label="Saved" active={activeTab === "saved_posts"} onClick={() => openTab("saved_posts")} />}
-                <p className="eyebrow px-3 pb-1 pt-4">Workspace</p>
-                {on("people") && <NavItem icon={User} label="My Profile" active={activeTab === "profile"} onClick={() => setActiveTab("profile")} />}
-                {on("departments") && <NavItem icon={Users} label="Departments" active={activeTab === "departments"} onClick={() => handleOpenDept(null)} />}
-                {on("wallet") && <NavItem icon={Wallet} label="Wallet" active={activeTab === "wallet"} onClick={() => setActiveTab("wallet")} />}
+                {["news_feed", "popular_posts", "saved_posts"].some(isOn) && <p className="eyebrow px-3 pb-1 pt-1">Feed</p>}
+                {isOn("news_feed") && <NavItem icon={Newspaper} label="News Feed" active={activeTab === "feed"} onClick={() => openTab("feed")} />}
+                {isOn("popular_posts") && <NavItem icon={BarChart2} label="Popular" active={activeTab === "feed_popular"} onClick={() => openTab("feed_popular")} />}
+                {isOn("saved_posts") && <NavItem icon={Bookmark} label="Saved" active={activeTab === "saved_posts"} onClick={() => openTab("saved_posts")} />}
+                {["people", "departments", "wallet"].some(isOn) && <p className="eyebrow px-3 pb-1 pt-4">Workspace</p>}
+                {isOn("people") && <NavItem icon={User} label="My Profile" active={activeTab === "profile"} onClick={() => setActiveTab("profile")} />}
+                {isOn("departments") && <NavItem icon={Users} label="Departments" active={activeTab === "departments"} onClick={() => handleOpenDept(null)} />}
+                {isOn("wallet") && <NavItem icon={Wallet} label="Wallet" active={activeTab === "wallet"} onClick={() => setActiveTab("wallet")} />}
               </nav>
-              <LeaderboardWidget />
+              {isOn("wallet") && <LeaderboardWidget />}
             </div>
           </aside>
 
           <main className="min-w-0 space-y-6 lg:col-span-6">
-            {FEED_QUERIES[activeTab] && <NewsFeed />}
+            {FEED_QUERIES[activeTab] && (appFeatures ? <NewsFeed /> : <><PostSkeleton /><PostSkeleton /></>)}
             {activeTab === "profile" && <ProfileSection />}
             {activeTab === "departments" && <DepartmentsSection />}
             {activeTab === "wallet" && <WalletSection />}
           </main>
 
           <aside className="space-y-6 lg:col-span-3">
-            <WalletWidget />
-            <OfficePerksWidget />
-            <NetworkWidget />
+            {isOn("wallet") && (
+              <>
+                <WalletWidget />
+                <div className="lg:hidden"><LeaderboardWidget /></div>
+                <OfficePerksWidget />
+              </>
+            )}
+            {isOn("people") && <NetworkWidget />}
           </aside>
         </div>
 

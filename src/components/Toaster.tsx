@@ -26,10 +26,11 @@ export function Toaster() {
   const dismiss = (id: number) => setToasts((prev) => prev.filter((t) => t.id !== id));
 
   return (
+    // Below `lg` this sits above the menu bar at the bottom of the screen.
     <div
       aria-live="polite"
       aria-atomic="false"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-[200] flex flex-col items-center gap-2 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-end sm:px-6 sm:pb-6"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-[200] flex flex-col items-center gap-2 px-4 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:items-end sm:px-6 lg:pb-6"
     >
       {toasts.map((t) => {
         const { icon: Icon, accent } = styles[t.variant];

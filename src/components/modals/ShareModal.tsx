@@ -6,20 +6,23 @@ import { useDashboard } from "@/context/DashboardContext";
 import { StickerText } from "@/components/StickerText";
 import { Avatar } from "@/components/ui/Avatar";
 import { Modal } from "@/components/ui/Modal";
+import type { Post } from "@/types";
 
 export function ShareModal() {
-  const { shareModalPost, setShareModalPost, handleShare } = useDashboard();
+  const { shareModalPost: post } = useDashboard();
+  return post && <ShareDialog key={post.id} post={post} />;
+}
+
+/** Exists only while it is open, so a comment never carries over to another post. */
+function ShareDialog({ post }: { post: Post }) {
+  const { setShareModalPost, handleShare } = useDashboard();
   const [comment, setComment] = useState("");
   const [isSharing, setIsSharing] = useState(false);
-  if (!shareModalPost) return null;
-  const original = shareModalPost.shared_post ?? shareModalPost;
+  const original = post.shared_post ?? post;
 
   const share = async () => {
     setIsSharing(true);
-    if (await handleShare(shareModalPost, comment.trim())) {
-      setShareModalPost(null);
-      setComment("");
-    }
+    if (await handleShare(post, comment.trim())) setShareModalPost(null);
     setIsSharing(false);
   };
 

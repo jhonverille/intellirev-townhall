@@ -26,7 +26,8 @@ export interface DashboardContextValue {
   allUsers: Profile[];                     // every other active employee
   activeTab: ActiveTab;
   setActiveTab: (tab: ActiveTab) => void;
-  appFeatures: Record<string, boolean>;
+  /** Whether an admin left this menu item switched on. */
+  isOn: (feature: string) => boolean;
   /** True until the first load of perks, colleagues and wallet has finished. */
   isDataLoading: boolean;
   handleLogout: () => Promise<void>;
@@ -90,7 +91,8 @@ export interface DashboardContextValue {
   setSelectedProfile: (p: Profile | null) => void;
   handleConnect: (id: string) => Promise<void>;
   handleAccept: (connId: string) => Promise<void>;
-  handleDecline: (connId: string) => Promise<void>;
+  /** Declines, withdraws or ends a connection. `action` names it in the error message. */
+  handleRemoveConnection: (connId: string, action: string) => Promise<void>;
 
   // Perks and wallet
   perks: Perk[];

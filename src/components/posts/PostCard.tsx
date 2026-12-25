@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import type { Post } from "@/types";
 
 export function PostCard({ post }: { post: Post }) {
-  const { user, isAdmin, savedPostIds, handleToggleSave, handleEditPost, handleDeletePost, setShareModalPost } = useDashboard();
+  const { user, isAdmin, savedPostIds, handleToggleSave, handleEditPost, handleDeletePost, setShareModalPost, isOn } = useDashboard();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [editText, setEditText] = useState<string | null>(null); // null unless editing
   const [isSaving, setIsSaving] = useState(false);
@@ -33,9 +33,9 @@ export function PostCard({ post }: { post: Post }) {
       <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-5 sm:px-6">
         <PostHeader post={post} />
         <div className="flex shrink-0 items-center">
-          <button type="button" onClick={() => handleToggleSave(post.id)} aria-pressed={saved} aria-label={saved ? "Remove bookmark" : "Save post"} title={saved ? "Remove bookmark" : "Save post"} className={iconButton}>
+          {isOn("saved_posts") && <button type="button" onClick={() => handleToggleSave(post.id)} aria-pressed={saved} aria-label={saved ? "Remove bookmark" : "Save post"} title={saved ? "Remove bookmark" : "Save post"} className={iconButton}>
             <Bookmark className={cn("h-4 w-4", saved && "fill-amber-600 text-amber-600 dark:text-amber-400")} aria-hidden />
-          </button>
+          </button>}
           {(isMine || isAdmin) && (
             <div className="relative">
               <button type="button" onClick={() => setIsMenuOpen(!isMenuOpen)} aria-label="Post options" aria-expanded={isMenuOpen} className={iconButton}>

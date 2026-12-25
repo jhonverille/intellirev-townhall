@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Edit, Plus } from "lucide-react";
 import { type AdminPerk, DialogActions, DialogTitle, Field, iconButton, inputClass, Panel, primaryButton, type TabProps } from "@/components/admin/shared";
 import { Modal } from "@/components/ui/Modal";
+import { Picture } from "@/components/ui/Picture";
 import { CONTENT_TYPES, contentTypeIcon, contentTypeLabel } from "@/lib/contentType";
 import { failed, notify } from "@/lib/notify";
 import { supabase } from "@/lib/supabase";
@@ -24,11 +25,12 @@ export function PerksTab({ data, reload }: TabProps) {
         {data.perks.map((perk) => (
           <div key={perk.id} className="flex gap-3 rounded-xl border border-edge bg-canvas p-4">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-edge bg-surface">
-              {perk.thumbnail_url ? <img src={perk.thumbnail_url} alt="" className="h-full w-full object-cover" /> : contentTypeIcon(perk.content_type, "w-5 h-5")}
+              <Picture src={perk.thumbnail_url} className="h-full w-full object-cover" fallback={contentTypeIcon(perk.content_type, "w-5 h-5")} />
             </span>
             <div className="min-w-0 flex-1">
               <p className="line-clamp-1 text-sm font-semibold text-fg">{perk.title}</p>
               <p className="mt-1 text-xs text-muted">{contentTypeLabel(perk.content_type)}{perk.content_type !== "sticker" && ` · ${perk.price}¢`}</p>
+              {perk.is_active === false && <p className="text-xs font-medium text-muted">Hidden</p>}
               {perk.content_type !== "sticker" && !perk.content_url && <p className="text-xs font-medium text-amber-600 dark:text-amber-400">No link yet</p>}
             </div>
             <button type="button" onClick={() => setEditing(perk)} aria-label={`Edit ${perk.title}`} title="Edit" className={`${iconButton} h-fit`}><Edit className="h-4 w-4" aria-hidden /></button>
@@ -44,6 +46,7 @@ function PerkDialog({ perk, reload, onClose }: { perk: AdminPerk | null; reload:
   const [form, setForm] = useState({
     title: perk?.title ?? "", description: perk?.description ?? "", price: String(perk?.price ?? ""), content_type: perk?.content_type ?? ("movie" as ContentType),
     thumbnail_url: perk?.thumbnail_url ?? "", content_url: perk?.content_url ?? "", shortcode: perk?.shortcode ?? "",
+    is_active: perk?.is_active ?? true,
   });
   const [busy, setBusy] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -67,6 +70,7 @@ function PerkDialog({ perk, reload, onClose }: { perk: AdminPerk | null; reload:
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSticker && form.is_active && !form.thumbnail_url) { notify("Choose the art for the sticker first.", "error"); return; }
     setBusy(true);
     const fields = {
       title: form.title.trim(),
@@ -75,6 +79,7 @@ function PerkDialog({ perk, reload, onClose }: { perk: AdminPerk | null; reload:
       content_type: form.content_type,
       thumbnail_url: form.thumbnail_url || null,
       shortcode: isSticker ? shortcode || null : null,
+      ...(form.is_active !== (perk?.is_active ?? true) && { is_active: form.is_active }),
     };
     const { data: saved, error } = await (perk
       ? supabase.from("internal_content").update(fields).eq("id", perk.id)
@@ -94,7 +99,7 @@ function PerkDialog({ perk, reload, onClose }: { perk: AdminPerk | null; reload:
   };
 
   return (
-    <Modal onClose={onClose} labelledBy="perk" className="max-h-[90vh] overflow-y-auto">
+    <Modal onClose={onClose} labelledBy="perk">
       <DialogTitle id="perk">{perk ? `Edit ${perk.title}` : "New perk or sticker"}</DialogTitle>
       <form onSubmit={save} className="space-y-4 p-5">
         <div className="grid grid-cols-2 gap-4">
@@ -124,9 +129,16 @@ function PerkDialog({ perk, reload, onClose }: { perk: AdminPerk | null; reload:
           <>
             <Field label="Description"><input className={inputClass} value={form.description} onChange={(e) => set({ description: e.target.value })} /></Field>
             <Field label="Picture address (optional)"><input type="url" placeholder="https://…" className={inputClass} value={form.thumbnail_url} onChange={(e) => set({ thumbnail_url: e.target.value })} /></Field>
-            <Field label="Link to watch or play" hint="Only people who unlock it can see this."><input type="url" placeholder="https://…" className={inputClass} value={form.content_url} onChange={(e) => set({ content_url: e.target.value })} /></Field>
+            <Field label="Link to watch or play" hint="Only people who unlock it can see this."><input required={form.is_active} type="url" placeholder="https://…" className={inputClass} value={form.content_url} onChange={(e) => set({ content_url: e.target.value })} /></Field>
           </>
         )}
+        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-edge bg-canvas p-3">
+          <input type="checkbox" className="mt-0.5 h-4 w-4" checked={form.is_active} onChange={(e) => set({ is_active: e.target.checked })} />
+          <span>
+            <span className="block text-sm font-semibold text-fg">Available</span>
+            <span className="block text-xs text-muted">{isSticker ? "Untick to take it out of the sticker picker. Posts that use it keep it." : "Untick to take it off sale. People who own it keep it."}</span>
+          </span>
+        </label>
         <DialogActions onCancel={onClose} busy={busy || isUploading} submit={perk ? "Save changes" : "Add"} />
       </form>
     </Modal>

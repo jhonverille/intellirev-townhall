@@ -1,3 +1,4 @@
+import { Picture } from "@/components/ui/Picture";
 import { cn } from "@/lib/cn";
 
 interface AvatarProps {
@@ -25,11 +26,7 @@ export function initialsOf(name?: string | null) {
 /** Photo if available, otherwise initials on a soft brand tint. */
 export function Avatar({ src, name, size = "md", className }: AvatarProps) {
   const base = cn("shrink-0 overflow-hidden rounded-full ring-1 ring-edge", sizes[size], className);
-  if (src) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt={name ?? ""} className={cn(base, "object-cover")} />;
-  }
-  return (
+  const initials = (
     <span
       aria-hidden={!name}
       role={name ? "img" : undefined}
@@ -39,4 +36,5 @@ export function Avatar({ src, name, size = "md", className }: AvatarProps) {
       {initialsOf(name)}
     </span>
   );
+  return <Picture src={src} alt={name ?? ""} className={cn(base, "object-cover")} fallback={initials} />;
 }

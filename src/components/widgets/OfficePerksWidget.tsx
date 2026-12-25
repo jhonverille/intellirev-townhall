@@ -4,12 +4,15 @@ import React from "react";
 import { ShieldCheck } from "lucide-react";
 import { useDashboard } from "@/context/DashboardContext";
 import { ListSkeleton } from "@/components/ui/Skeleton";
+import { Picture } from "@/components/ui/Picture";
 import { contentTypeIcon, contentTypeLabel } from "@/lib/contentType";
 import { cn } from "@/lib/cn";
 
 export function OfficePerksWidget() {
-  const { perks, myInventory, setSelectedPerk, hasMorePerks, isLoadingMorePerks, loadMorePerks, isDataLoading } = useDashboard();
+  const { perks: allPerks, myInventory, setSelectedPerk, hasMorePerks, isLoadingMorePerks, loadMorePerks, isDataLoading } = useDashboard();
   const owned = new Set(myInventory.map((i) => i.content_id));
+  // Admins and owners also receive perks that are off sale.
+  const perks = allPerks.filter((p) => p.is_active !== false);
 
   return (
     <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-sm">
@@ -19,7 +22,7 @@ export function OfficePerksWidget() {
       </div>
       <div className="space-y-2 p-4">
         {perks.length === 0 && isDataLoading && <ListSkeleton rows={2} />}
-        {perks.length === 0 && !isDataLoading && <p className="py-6 text-center text-xs text-muted">No perks available yet.</p>}
+        {perks.length === 0 && !isDataLoading && !hasMorePerks && <p className="py-6 text-center text-xs text-muted">No perks available yet.</p>}
         {perks.map((perk) => (
           <button
             key={perk.id}
@@ -28,7 +31,7 @@ export function OfficePerksWidget() {
             className={cn("group flex w-full gap-4 rounded-xl border p-3 text-left transition-colors", owned.has(perk.id) ? "border-primary-100 bg-primary-50/50" : "border-transparent hover:border-edge-soft hover:bg-surface-2")}
           >
             <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-edge bg-surface shadow-sm transition-transform group-hover:scale-105">
-              {perk.thumbnail_url ? <img src={perk.thumbnail_url} alt="" className="h-full w-full object-cover" /> : contentTypeIcon(perk.content_type, "w-7 h-7")}
+              <Picture src={perk.thumbnail_url} className="h-full w-full object-cover" fallback={contentTypeIcon(perk.content_type, "w-7 h-7")} />
             </span>
             <span className="min-w-0 flex-1 self-center">
               <span className="block text-sm font-semibold leading-snug text-fg">{perk.title}</span>

@@ -112,6 +112,22 @@ $$;
 ALTER FUNCTION "public"."admin_adjust_coins"("p_user_id" "uuid", "p_amount" numeric, "p_reason" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_list_emails"() RETURNS TABLE("id" "uuid", "email" "text")
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  if not is_active_user() or not is_admin() then
+    raise exception 'Only admins can see email addresses' using errcode = '42501';
+  end if;
+  return query select u.id, u.email::text from auth.users u;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_list_emails"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."admin_set_department_head"("p_department_id" "uuid", "p_user_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -175,6 +191,24 @@ $$;
 
 
 ALTER FUNCTION "public"."clear_request_notification"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."clear_signup_notification"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  delete from notifications where type = 'signup_request' and source_id = old.id;
+  if tg_op = 'DELETE' then
+    delete from ledger where user_id = old.id and transaction_type = 'starting_coins';
+    return old;
+  end if;
+  return null;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."clear_signup_notification"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."get_post_reaction_summary"("p_post_ids" "uuid"[]) RETURNS TABLE("post_id" "uuid", "content_id" "uuid", "sticker_title" "text", "sticker_url" "text", "reaction_count" bigint)
@@ -243,26 +277,27 @@ CREATE OR REPLACE FUNCTION "public"."handle_comment_count"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
     AS $$
-BEGIN
-    IF (TG_OP = 'INSERT') THEN
-        UPDATE public.posts SET comments_count = comments_count + 1 WHERE id = NEW.post_id;
-        
-        -- Notify post author (skip self-comments)
-        INSERT INTO public.notifications (user_id, type, message, source_id)
-        SELECT p.author_id,
-               'post_comment',
-               (SELECT full_name FROM public.profiles WHERE id = NEW.user_id) || ' commented on your post',
-               NEW.post_id
-        FROM public.posts p
-        WHERE p.id = NEW.post_id AND p.author_id != NEW.user_id;
-
-    ELSIF (TG_OP = 'DELETE') THEN
-        UPDATE public.posts 
-        SET comments_count = GREATEST(0, comments_count - 1) 
-        WHERE id = OLD.post_id;
-    END IF;
-    RETURN NULL;
-END;
+declare
+  v_name   text;
+  v_author uuid;
+begin
+  if tg_op = 'INSERT' then
+    update posts set comments_count = comments_count + 1 where id = new.post_id returning author_id into v_author;
+    select full_name into v_name from profiles where id = new.user_id;
+    if v_author <> new.user_id then
+      insert into notifications (user_id, type, message, source_id)
+        values (v_author, 'post_comment', v_name || ' commented on your post', new.post_id);
+    end if;
+    -- The post's author has just been told above.
+    insert into notifications (user_id, type, message, source_id)
+      select c.user_id, 'post_comment', v_name || ' replied to your comment', new.post_id
+        from post_comments c
+       where c.id = new.parent_id and c.post_id = new.post_id and c.user_id not in (new.user_id, v_author);
+  else
+    update posts set comments_count = greatest(0, comments_count - 1) where id = old.post_id;
+  end if;
+  return null;
+end;
 $$;
 
 
@@ -273,15 +308,16 @@ CREATE OR REPLACE FUNCTION "public"."handle_new_user"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'auth'
     AS $$
+declare
+  v_name text := coalesce(nullif(btrim(left(new.raw_user_meta_data->>'full_name', 100)), ''), 'Employee User');
 begin
   insert into public.profiles (id, full_name, role, balance, is_active)
-  values (
-    new.id,
-    coalesce(nullif(btrim(left(new.raw_user_meta_data->>'full_name', 100)), ''), 'Employee User'),
-    'employee'::user_role,
-    1000,
-    false
-  );
+    values (new.id, v_name, 'employee'::user_role, 1000, false);
+  insert into public.ledger (user_id, amount, transaction_type, description)
+    values (new.id, 1000, 'starting_coins', 'Starting coins');
+  insert into public.notifications (user_id, type, message, source_id)
+    select id, 'signup_request', v_name || ' signed up and is waiting for approval', new.id
+      from public.profiles where role = 'admin' and is_active;
   return new;
 exception when others then
   return new;
@@ -501,16 +537,12 @@ CREATE OR REPLACE FUNCTION "public"."notify_on_new_perk"() RETURNS "trigger"
     SET "search_path" TO 'public'
     AS $$
 begin
-  if NEW.content_type = 'sticker' then
-    return NEW;
+  if new.content_type <> 'sticker' and new.is_active
+     and not exists (select 1 from notifications where type = 'new_perk' and source_id = new.id) then
+    insert into notifications (user_id, type, message, source_id)
+    select id, 'new_perk', 'New Office Perk available: ' || new.title, new.id from profiles where is_active;
   end if;
-
-  insert into public.notifications (user_id, type, message, source_id)
-  select id, 'new_perk', 'New Office Perk available: ' || NEW.title, NEW.id
-  from public.profiles
-  where is_active = true;
-
-  return NEW;
+  return null;
 end;
 $$;
 
@@ -612,6 +644,7 @@ declare
   v_price   numeric;
   v_title   text;
   v_type    content_type;
+  v_active  boolean;
   v_balance numeric;
 begin
   if v_user is null then
@@ -621,7 +654,7 @@ begin
     raise exception 'Your account has been deactivated';
   end if;
 
-  select price, title, content_type into v_price, v_title, v_type from internal_content where id = p_perk_id;
+  select price, title, content_type, is_active into v_price, v_title, v_type, v_active from internal_content where id = p_perk_id;
   if v_price is null then
     raise exception 'Item not found';
   end if;
@@ -633,6 +666,12 @@ begin
   select balance into v_balance from profiles where id = v_user for update;
   if exists (select 1 from user_inventory where user_id = v_user and content_id = p_perk_id) then
     raise exception 'You already own this item';
+  end if;
+  if not v_active then
+    raise exception 'This perk is no longer available';
+  end if;
+  if not exists (select 1 from perk_links where content_id = p_perk_id) then
+    raise exception 'This perk has no link yet. Ask an admin to add it';
   end if;
   if v_balance < v_price then
     raise exception 'Insufficient balance';
@@ -655,33 +694,32 @@ CREATE OR REPLACE FUNCTION "public"."react_to_post"("p_post_id" "uuid", "p_conte
     SET "search_path" TO 'public'
     AS $$
 declare
-  v_user  uuid := auth.uid();
-  v_title text;
-  v_url   text;
-  v_type  content_type;
+  v_user   uuid := auth.uid();
+  v_title  text;
+  v_url    text;
+  v_type   content_type;
+  v_active boolean;
 begin
   if v_user is null then
     raise exception 'Not authenticated';
   end if;
-
   if not is_active_user() then
     raise exception 'Your account has been deactivated';
   end if;
-
   if not exists (select 1 from posts where id = p_post_id) then
-    raise exception 'Post not found';
+    raise exception 'That post has been deleted';
   end if;
 
-  select title, thumbnail_url, content_type
-    into v_title, v_url, v_type
+  select title, thumbnail_url, content_type, is_active into v_title, v_url, v_type, v_active
     from internal_content where id = p_content_id;
-
   if v_title is null then
     raise exception 'Sticker not found';
   end if;
-
   if v_type <> 'sticker' then
     raise exception 'Only stickers can be used as reactions';
+  end if;
+  if not v_active then
+    raise exception 'This sticker is no longer available';
   end if;
 
   insert into post_reactions (user_id, post_id, content_id, sticker_title, sticker_url)
@@ -3064,6 +3102,7 @@ CREATE TABLE IF NOT EXISTS "public"."internal_content" (
     "created_at" timestamp with time zone DEFAULT "now"(),
     "transferable" boolean DEFAULT true NOT NULL,
     "shortcode" "text",
+    "is_active" boolean DEFAULT true NOT NULL,
     CONSTRAINT "internal_content_price_check" CHECK (("price" >= (0)::numeric)),
     CONSTRAINT "internal_content_price_whole" CHECK ((("price" = "trunc"("price")) AND ("price" <= (1000000000)::numeric)))
 );
@@ -3240,7 +3279,8 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "approved_at" timestamp with time zone,
     CONSTRAINT "profiles_balance_check" CHECK (("balance" >= (0)::numeric)),
     CONSTRAINT "profiles_balance_whole" CHECK ((("balance" = "trunc"("balance")) AND ("balance" <= (1000000000)::numeric))),
-    CONSTRAINT "profiles_full_name_filled" CHECK ((("btrim"("full_name") <> ''::"text") AND ("length"("full_name") <= 100)))
+    CONSTRAINT "profiles_full_name_filled" CHECK ((("btrim"("full_name") <> ''::"text") AND ("length"("full_name") <= 100))),
+    CONSTRAINT "profiles_text_length" CHECK ((("length"("bio") <= 1000) AND ("length"("location") <= 100) AND ("length"("skills") <= 500) AND ("length"("interests") <= 500) AND ("length"("job_title") <= 100)))
 );
 
 
@@ -3824,6 +3864,14 @@ CREATE OR REPLACE TRIGGER "tr_clear_request_notification" AFTER DELETE OR UPDATE
 
 
 
+CREATE OR REPLACE TRIGGER "tr_clear_signup_on_approval" AFTER UPDATE OF "is_active" ON "public"."profiles" FOR EACH ROW WHEN (("new"."is_active" AND (NOT "old"."is_active"))) EXECUTE FUNCTION "public"."clear_signup_notification"();
+
+
+
+CREATE OR REPLACE TRIGGER "tr_clear_signup_on_delete" BEFORE DELETE ON "public"."profiles" FOR EACH ROW EXECUTE FUNCTION "public"."clear_signup_notification"();
+
+
+
 CREATE OR REPLACE TRIGGER "tr_keep_one_active_admin" BEFORE UPDATE OF "role", "is_active" ON "public"."profiles" FOR EACH ROW WHEN ((("old"."role" = 'admin'::"public"."user_role") AND "old"."is_active" AND (NOT (("new"."role" = 'admin'::"public"."user_role") AND "new"."is_active")))) EXECUTE FUNCTION "public"."keep_one_active_admin"();
 
 
@@ -3845,6 +3893,10 @@ CREATE OR REPLACE TRIGGER "tr_notify_on_like" AFTER INSERT ON "public"."post_lik
 
 
 CREATE OR REPLACE TRIGGER "tr_notify_on_new_perk" AFTER INSERT ON "public"."internal_content" FOR EACH ROW EXECUTE FUNCTION "public"."notify_on_new_perk"();
+
+
+
+CREATE OR REPLACE TRIGGER "tr_notify_on_perk_shown" AFTER UPDATE OF "is_active" ON "public"."internal_content" FOR EACH ROW WHEN (("new"."is_active" AND (NOT "old"."is_active"))) EXECUTE FUNCTION "public"."notify_on_new_perk"();
 
 
 
@@ -4222,10 +4274,6 @@ CREATE POLICY "Anyone can view comments" ON "public"."post_comments" FOR SELECT 
 
 
 
-CREATE POLICY "Anyone can view internal content" ON "public"."internal_content" FOR SELECT TO "authenticated" USING (true);
-
-
-
 CREATE POLICY "Anyone can view likes" ON "public"."post_likes" FOR SELECT TO "authenticated" USING (true);
 
 
@@ -4343,6 +4391,12 @@ CREATE POLICY "Deactivated users have no access" ON "public"."user_inventory" AS
 
 
 CREATE POLICY "Either party can delete a connection" ON "public"."connections" FOR DELETE USING ((("auth"."uid"() = "requester_id") OR ("auth"."uid"() = "recipient_id")));
+
+
+
+CREATE POLICY "Employees can view what is on sale or theirs" ON "public"."internal_content" FOR SELECT TO "authenticated" USING (("is_active" OR ("content_type" = 'sticker'::"public"."content_type") OR (EXISTS ( SELECT 1
+   FROM "public"."user_inventory" "i"
+  WHERE (("i"."content_id" = "internal_content"."id") AND ("i"."user_id" = ( SELECT "auth"."uid"() AS "uid")))))));
 
 
 
@@ -4617,6 +4671,12 @@ GRANT ALL ON FUNCTION "public"."admin_adjust_coins"("p_user_id" "uuid", "p_amoun
 
 
 
+REVOKE ALL ON FUNCTION "public"."admin_list_emails"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_list_emails"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_list_emails"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."admin_set_department_head"("p_department_id" "uuid", "p_user_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_set_department_head"("p_department_id" "uuid", "p_user_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."admin_set_department_head"("p_department_id" "uuid", "p_user_id" "uuid") TO "service_role";
@@ -4632,6 +4692,11 @@ GRANT ALL ON FUNCTION "public"."admin_transfer_member"("p_user_id" "uuid", "p_de
 GRANT ALL ON FUNCTION "public"."clear_request_notification"() TO "anon";
 GRANT ALL ON FUNCTION "public"."clear_request_notification"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."clear_request_notification"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."clear_signup_notification"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."clear_signup_notification"() TO "service_role";
 
 
 
