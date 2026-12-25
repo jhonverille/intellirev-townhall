@@ -75,5 +75,7 @@ New accounts start inactive. An admin approves them in the Admin Panel, under Em
 - `npm run test:db`: Replays known exploits (self-promotion to admin, forging coins, reading perk links without buying, overwriting others' avatars, …) against a throwaway copy of the schema in Docker and checks that they're blocked while normal flows still work. Needs Docker. Tests live in `supabase/tests/security.sql`.
 - `npm run test:e2e`: Builds the app and runs Playwright smoke tests (`tests/e2e/`) against the production build: redirects, the middleware-bypass header, login page contents. First run: `npx playwright install chromium`.
 
+GitHub runs all of these on every pull request and on `main` (`.github/workflows/checks.yml`), with placeholder settings and never against the live project.
+
 ## License
 Private repository. All rights reserved.
