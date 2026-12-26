@@ -27,12 +27,12 @@ export function DepartmentsTab({ data, reload }: TabProps) {
         <div className="divide-y divide-edge-soft">
           {active.map((d) => (
             <div key={d.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-5">
-              <span className="h-10 w-3 shrink-0 rounded-full" style={{ backgroundColor: d.color || "#3b82f6" }} />
+              <span className="h-10 w-1.5 shrink-0" style={{ backgroundColor: d.color || "#a24132" }} />
               <div className="min-w-0 flex-1">
                 <p className="font-semibold text-fg">{d.name}</p>
                 <p className="line-clamp-1 text-xs text-muted">{d.description}</p>
               </div>
-              <p className="flex items-center gap-1.5 text-xs font-medium text-muted"><Crown className="h-3 w-3 text-amber-500" aria-hidden /> {d.head?.full_name || "No head"}</p>
+              <p className="flex items-center gap-1.5 text-xs font-medium text-muted"><Crown className="h-3 w-3 text-amber-600 dark:text-amber-400" aria-hidden /> {d.head?.full_name || "No head"}</p>
               <div className="flex gap-1">
                 <button type="button" onClick={() => setEditing(d)} aria-label={`Edit ${d.name}`} title="Edit" className={iconButton}><Edit className="h-4 w-4" aria-hidden /></button>
                 <button type="button" onClick={() => setActive(d, false)} aria-label={`Deactivate ${d.name}`} title="Deactivate" className={iconButton}><Trash2 className="h-4 w-4" aria-hidden /></button>
@@ -61,7 +61,7 @@ export function DepartmentsTab({ data, reload }: TabProps) {
 }
 
 function DepartmentDialog({ department, data, reload, onClose }: TabProps & { department: AdminDepartment | null; onClose: () => void }) {
-  const [form, setForm] = useState({ name: department?.name ?? "", description: department?.description ?? "", color: department?.color || "#3b82f6" });
+  const [form, setForm] = useState({ name: department?.name ?? "", description: department?.description ?? "", color: department?.color || "#a24132" });
   const [headId, setHeadId] = useState(department?.head_id ?? "");
   const [busy, setBusy] = useState(false);
 

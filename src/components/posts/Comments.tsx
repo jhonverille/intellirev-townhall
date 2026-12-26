@@ -94,7 +94,7 @@ export function CommentInput({ postId, parentId, onPosted }: { postId: string; p
           placeholder={`${label}…`}
           maxLength={2000}
           autoFocus={!!parentId}
-          className="w-full rounded-full border border-edge bg-surface px-4 py-2 pr-[4.5rem] text-xs shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+          className="w-full rounded border border-edge bg-surface px-4 py-2 pr-[4.5rem] text-xs shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) submit(); }}

@@ -23,7 +23,7 @@ export function UserName({
   const badge = (profile as any).featured_badge as Badge | null | undefined;
 
   return (
-    <span className={`inline-flex items-center gap-1 min-w-0 ${className}`}>
+    <span className={`inline-flex max-w-full items-center gap-1 min-w-0 align-bottom ${className}`}>
       <span className="truncate">{profile.full_name}</span>
       {badge && <BadgeChip badge={badge} size={badgeSize} iconOnly />}
     </span>

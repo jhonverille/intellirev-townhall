@@ -58,7 +58,7 @@ export function Modal({ onClose, children, label, labelledBy, size = "md", class
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-end justify-center bg-overlay p-0 backdrop-blur-sm animate-in fade-in duration-200 sm:items-center sm:p-4"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-overlay p-0 animate-in fade-in duration-200 sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCloseRef.current();
       }}

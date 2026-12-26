@@ -23,8 +23,8 @@ export interface TabProps {
 }
 
 export const inputClass = "w-full rounded-lg border border-edge bg-canvas p-2.5 text-sm font-normal text-fg focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-60";
-export const primaryButton = "flex items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-700 disabled:opacity-50";
-export const secondaryButton = "flex items-center justify-center gap-2 rounded-lg bg-surface-2 px-4 py-2.5 text-sm font-semibold text-fg-2 transition-colors hover:bg-surface-3";
+export const primaryButton = "flex items-center justify-center gap-2 rounded-lg bg-ink px-4 py-2.5 text-sm font-medium uppercase tracking-wider text-ink-fg transition-colors hover:bg-primary-600 disabled:opacity-50";
+export const secondaryButton = "flex items-center justify-center gap-2 rounded-lg bg-surface-2 px-4 py-2.5 text-sm font-medium uppercase tracking-wider text-fg-2 transition-colors hover:bg-surface-3";
 export const iconButton = "rounded-lg p-1.5 text-muted transition-colors hover:bg-primary-50 hover:text-primary-600";
 
 /** A labelled form control. `hint` goes under it. */
@@ -52,7 +52,7 @@ export function Panel({ title, note, action, children }: { title: React.ReactNod
     <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-edge-soft p-5">
         <div>
-          <h2 className="text-lg font-semibold text-fg">{title}</h2>
+          <h2 className="text-3xl text-fg">{title}</h2>
           {note && <p className="mt-0.5 text-sm text-muted">{note}</p>}
         </div>
         {action}
@@ -63,7 +63,7 @@ export function Panel({ title, note, action, children }: { title: React.ReactNod
 }
 
 export function DialogTitle({ id, children }: { id: string; children: React.ReactNode }) {
-  return <h3 id={id} className="border-b border-edge-soft p-5 pr-14 font-semibold text-fg">{children}</h3>;
+  return <h3 id={id} className="border-b border-edge-soft p-5 pr-14 text-2xl text-fg">{children}</h3>;
 }
 
 export function DialogActions({ onCancel, busy, submit }: { onCancel: () => void; busy: boolean; submit: string }) {

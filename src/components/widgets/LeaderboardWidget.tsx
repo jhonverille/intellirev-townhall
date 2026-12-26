@@ -1,13 +1,11 @@
 "use client";
 
 import { useId, useMemo } from "react";
-import { Trophy } from "lucide-react";
 import { useDashboard } from "@/context/DashboardContext";
 import { Avatar } from "@/components/ui/Avatar";
 import { ListSkeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/cn";
 
-const MEDALS = ["text-amber-500", "text-slate-400", "text-amber-700"];
 
 /** Top coin holders. */
 export function LeaderboardWidget() {
@@ -27,14 +25,11 @@ export function LeaderboardWidget() {
 
   return (
     <section className="rounded-2xl border border-edge bg-surface shadow-sm" aria-labelledby={titleId}>
-      <header className="flex items-center justify-between border-b border-edge-soft px-5 py-4">
-        <h3 id={titleId} className="flex items-center gap-2.5 text-sm font-semibold text-fg">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400">
-            <Trophy className="h-4 w-4" aria-hidden />
-          </span>
+      <header className="flex items-end justify-between border-b border-edge-soft p-5">
+        <h3 id={titleId} className="text-2xl text-fg">
           Leaderboard
         </h3>
-        {myRank && <span className="text-xs text-muted">You’re #{myRank}</span>}
+        {myRank && <span className="font-mono text-2xs uppercase text-primary-600">You’re #{myRank}</span>}
       </header>
       <div className="p-3">
         {isDataLoading && top.length === 0 ? (
@@ -55,7 +50,7 @@ export function LeaderboardWidget() {
                       isMe && "bg-primary-50/60"
                     )}
                   >
-                    <span className={cn("w-5 text-center text-sm font-semibold tabular-nums", MEDALS[i] ?? "text-muted")}>{i + 1}</span>
+                    <span className={cn("w-5 text-center font-display text-xl leading-none", i < 3 ? "text-primary-600" : "text-muted")}>{i + 1}</span>
                     <Avatar src={u.avatar_url} name={u.full_name} size="sm" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-fg">

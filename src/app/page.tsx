@@ -727,7 +727,7 @@ export default function Dashboard() {
   if (!user) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-canvas" role="status" aria-label="Loading Townhall">
-        <div className="flex h-12 w-12 animate-pulse items-center justify-center rounded-xl bg-primary-600 text-xl font-semibold text-white shadow-md">T</div>
+        <p className="display animate-pulse text-5xl text-fg">Townhall</p>
         <p className="text-sm text-muted">Loading your workspace…</p>
       </div>
     );
@@ -751,16 +751,18 @@ export default function Dashboard() {
     notifications, markAllNotificationsAsRead, handleNotificationClick,
   };
 
-  const iconButton = "flex h-10 w-10 items-center justify-center rounded-xl transition-colors hover:bg-surface-2 hover:text-fg";
+  const iconButton = "flex h-10 w-10 items-center justify-center rounded transition-colors hover:bg-surface-2 hover:text-fg";
 
   return (
     <DashboardContext.Provider value={contextValue}>
-      <div className="min-h-screen bg-canvas font-sans text-fg">
-        <header className="sticky top-0 z-50 border-b border-edge bg-surface/80 backdrop-blur-md">
-          <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-            <button type="button" onClick={() => { openTab("feed"); window.scrollTo({ top: 0 }); }} className="flex items-center gap-3 rounded-lg" aria-label="Townhall home">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-600 text-lg font-semibold text-white shadow-sm">T</span>
-              <span className="hidden text-lg font-semibold tracking-tight text-fg sm:block">Townhall</span>
+      {/* A sheet of paper on the backdrop. `clip` rounds its corners without breaking the sticky header. */}
+      <div className="xl:px-10 xl:pt-10">
+      <div className="mx-auto min-h-screen max-w-[1440px] bg-canvas text-fg xl:overflow-clip xl:rounded-t-sheet">
+        <header className="sticky top-0 z-50 border-b border-edge bg-canvas">
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:py-4">
+            <button type="button" onClick={() => { openTab("feed"); window.scrollTo({ top: 0 }); }} className="flex items-center gap-5" aria-label="Townhall home">
+              <span className="display text-3xl text-fg lg:text-4xl">Townhall</span>
+              <span className="hidden h-9 w-px bg-edge md:block" aria-hidden />
             </button>
 
             <GlobalSearch isMobileOpen={isMobileSearchOpen} onDone={() => setIsMobileSearchOpen(false)} />
@@ -771,7 +773,7 @@ export default function Dashboard() {
                   type="button"
                   onClick={() => router.push("/admin")}
                   aria-label="Admin Panel"
-                  className="flex h-10 w-10 items-center justify-center rounded-xl text-primary-700 transition-colors hover:bg-primary-50 sm:mr-1 sm:h-auto sm:w-auto sm:rounded-lg sm:border sm:border-primary-200 sm:bg-primary-50 sm:px-3 sm:py-1.5 sm:text-xs sm:font-semibold sm:hover:bg-primary-100"
+                  className="flex h-10 w-10 items-center justify-center rounded text-primary-600 transition-colors hover:bg-primary-50 sm:mr-1 sm:h-auto sm:w-auto sm:border sm:border-primary-600 sm:px-3 sm:py-1.5 sm:font-mono sm:text-2xs sm:uppercase sm:tracking-wider"
                 >
                   <ShieldCheck className="h-5 w-5 sm:hidden" aria-hidden />
                   <span className="hidden sm:inline">Admin Panel</span>
@@ -797,17 +799,18 @@ export default function Dashboard() {
               >
                 <LogOut className="h-5 w-5" aria-hidden />
               </button>
-              <button type="button" onClick={() => setActiveTab("profile")} aria-label="My profile" className="ml-1 rounded-full transition-transform duration-200 hover:scale-105">
+              <span className="mx-2 hidden h-9 w-px bg-edge sm:block" aria-hidden />
+              <button type="button" onClick={() => setActiveTab("profile")} aria-label="My profile" className="ml-1">
                 <Avatar src={profile?.avatar_url} name={profile?.full_name} size="md" />
               </button>
             </div>
           </div>
         </header>
 
-        <div className="mx-auto grid max-w-[1440px] grid-cols-1 gap-6 p-4 pb-24 sm:p-6 sm:pb-24 lg:grid-cols-12 lg:pb-6">
-          <aside className="hidden lg:col-span-3 lg:block">
-            <div className="sticky top-[4.25rem] space-y-6">
-              <nav aria-label="Sections" className="select-none space-y-1 rounded-2xl border border-edge bg-surface p-3 shadow-sm">
+        <div className="grid grid-cols-1 gap-6 p-4 pb-24 sm:p-6 sm:pb-24 lg:min-h-[calc(100vh-4.5rem)] lg:grid-cols-12 lg:gap-0 lg:divide-x lg:divide-edge lg:p-0">
+          <aside className="hidden lg:col-span-3 lg:block lg:p-4 xl:p-6">
+            <div className="sticky top-24 space-y-6">
+              <nav aria-label="Sections" className="select-none space-y-0.5">
                 {["news_feed", "popular_posts", "saved_posts"].some(isOn) && <p className="eyebrow px-3 pb-1 pt-1">Feed</p>}
                 {isOn("news_feed") && <NavItem icon={Newspaper} label="News Feed" active={activeTab === "feed"} onClick={() => openTab("feed")} />}
                 {isOn("popular_posts") && <NavItem icon={BarChart2} label="Popular" active={activeTab === "feed_popular"} onClick={() => openTab("feed_popular")} />}
@@ -821,14 +824,14 @@ export default function Dashboard() {
             </div>
           </aside>
 
-          <main className="min-w-0 space-y-6 lg:col-span-6">
+          <main className="min-w-0 space-y-6 lg:col-span-6 lg:p-6 xl:p-8">
             {FEED_QUERIES[activeTab] && (appFeatures ? <NewsFeed /> : <><PostSkeleton /><PostSkeleton /></>)}
             {activeTab === "profile" && <ProfileSection />}
             {activeTab === "departments" && <DepartmentsSection />}
             {activeTab === "wallet" && <WalletSection />}
           </main>
 
-          <aside className="space-y-6 lg:col-span-3">
+          <aside className="space-y-6 lg:col-span-3 lg:p-4 xl:p-6">
             {isOn("wallet") && (
               <>
                 <WalletWidget />
@@ -848,6 +851,7 @@ export default function Dashboard() {
         <PerkModal />
         <SendCoinsModal />
         <ShareModal />
+      </div>
       </div>
     </DashboardContext.Provider>
   );

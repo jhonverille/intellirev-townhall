@@ -22,7 +22,7 @@ export function ReactionRow({ post, size = "md" }: { post: Post; size?: "sm" | "
 
   const chip = (active: boolean) =>
     cn(
-      "flex items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium tabular-nums transition-all duration-150 active:scale-95 disabled:opacity-50",
+      "flex items-center gap-1.5 rounded border px-2.5 text-xs font-medium tabular-nums transition-all duration-150 active:scale-95 disabled:opacity-50",
       size === "sm" ? "h-7" : "h-8",
       active ? "border-primary-200 bg-primary-50 text-primary-700" : "border-edge bg-surface text-fg-2 hover:border-edge-strong hover:bg-surface-2"
     );
@@ -47,7 +47,7 @@ export function ReactionRow({ post, size = "md" }: { post: Post; size?: "sm" | "
             title={r.sticker_title}
             className={chip(active)}
           >
-            <span className={cn("flex items-center justify-center overflow-hidden rounded-full", size === "sm" ? "h-4 w-4" : "h-5 w-5")}>
+            <span className={cn("flex items-center justify-center overflow-hidden rounded", size === "sm" ? "h-4 w-4" : "h-5 w-5")}>
               {r.sticker_url ? <img src={r.sticker_url} alt={r.sticker_title} className="h-full w-full object-cover" /> : "✨"}
             </span>
             <span>{r.reaction_count}</span>
@@ -92,7 +92,7 @@ export function StickerPicker({
         aria-label={insertMode ? "Add a sticker" : "Add a reaction"}
         title={insertMode ? "Add a sticker" : "Add a reaction"}
         className={cn(
-          "flex items-center justify-center rounded-full border border-dashed border-edge-strong text-muted transition-colors hover:border-primary-300 hover:bg-primary-50 hover:text-primary-600",
+          "flex items-center justify-center rounded border border-dashed border-edge-strong text-muted transition-colors hover:border-primary-300 hover:bg-primary-50 hover:text-primary-600",
           insertMode ? "h-8 w-8 border-solid border-transparent hover:border-primary-300" : size === "sm" ? "h-7 w-7" : "h-8 w-8"
         )}
       >

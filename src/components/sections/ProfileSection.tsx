@@ -57,7 +57,7 @@ interface RecentPost {
 }
 
 const fieldClass =
-  "w-full rounded-xl border border-edge bg-canvas px-3.5 py-2.5 text-sm text-fg placeholder:text-faint transition-all focus:border-primary-300 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-primary-500/15";
+  "w-full rounded-xl border border-edge bg-canvas px-3.5 py-2.5 text-sm text-fg transition-all focus:border-primary-300 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-primary-500/15";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -70,7 +70,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 function Chips({ value, empty, tone = "primary" }: { value?: string; empty: string; tone?: "primary" | "emerald" }) {
   const items = splitList(value);
-  if (items.length === 0) return <p className="text-sm text-faint">{empty}</p>;
+  if (items.length === 0) return <p className="text-sm text-muted">{empty}</p>;
   return (
     <div className="flex flex-wrap gap-1.5">
       {items.map((item, i) => (
@@ -195,16 +195,13 @@ export function ProfileSection() {
     <div className="space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300">
       {/* ---------- Header card ---------- */}
       <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-sm">
-        <div className="relative h-36 bg-brand-gradient sm:h-40">
-          <div className="absolute -right-12 -top-16 h-56 w-56 rounded-full bg-white/10" aria-hidden />
-          <div className="absolute -bottom-20 left-1/3 h-48 w-48 rounded-full bg-white/5" aria-hidden />
-        </div>
+        <div className="bg-brand h-36 border-b border-edge sm:h-40" />
         <div className="px-6 pb-6">
-          <div className="-mt-12 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-              <div className="group relative w-fit">
-                <div className="rounded-2xl bg-surface p-1 shadow-lg">
-                  <Avatar src={profile?.avatar_url} name={profile?.full_name} size="2xl" className="rounded-xl ring-0" />
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex min-w-0 flex-col gap-4 sm:flex-row">
+              <div className="group relative -mt-12 h-fit w-fit shrink-0">
+                <div className="border border-edge bg-surface p-1.5">
+                  <Avatar src={profile?.avatar_url} name={profile?.full_name} size="2xl" className="ring-0" />
                 </div>
                 <button
                   type="button"
@@ -212,7 +209,7 @@ export function ProfileSection() {
                   disabled={isUploadingAvatar}
                   aria-label="Change photo"
                   title="Change photo"
-                  className="absolute -bottom-1.5 -right-1.5 flex h-8 w-8 items-center justify-center rounded-full border border-edge bg-surface text-fg-2 shadow-md transition-all hover:scale-105 hover:text-fg"
+                  className="absolute -bottom-1.5 -right-1.5 flex h-8 w-8 items-center justify-center rounded border border-edge bg-surface text-fg-2 transition-colors hover:text-fg"
                 >
                   {isUploadingAvatar ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Camera className="h-4 w-4" aria-hidden />}
                 </button>
@@ -231,14 +228,14 @@ export function ProfileSection() {
                   }}
                 />
               </div>
-              <div className="pb-1">
-                <h2 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight text-fg">
+              <div className="min-w-0 sm:pt-4">
+                <h2 className="flex flex-wrap items-center gap-2 text-4xl text-fg">
                   {profile?.full_name}
                   {profile?.featured_badge && <BadgeChip badge={profile.featured_badge} size="sm" iconOnly />}
                 </h2>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
                   {profile?.job_title && (
-                    <span className="flex items-center gap-1.5"><Briefcase className="h-3.5 w-3.5" aria-hidden />{profile.job_title}</span>
+                    <span className="flex items-center gap-1.5"><Briefcase className="h-3.5 w-3.5 shrink-0" aria-hidden />{profile.job_title}</span>
                   )}
                   {profile?.department && (
                     <span className="flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5" aria-hidden />{profile.department}</span>
@@ -253,13 +250,13 @@ export function ProfileSection() {
               </div>
             </div>
 
-            <div className="flex gap-2 sm:pb-1">
+            <div className="flex shrink-0 gap-2 sm:pt-4">
               {isEditingProfile ? (
                 <>
-                  <button type="button" onClick={() => setProfileForm(null)} disabled={isSaving} className="rounded-xl border border-edge bg-surface px-4 py-2 text-sm font-medium text-fg-2 transition-colors hover:bg-surface-2 disabled:opacity-50">
+                  <button type="button" onClick={() => setProfileForm(null)} disabled={isSaving} className="rounded-xl border border-edge bg-surface px-4 py-2 text-sm font-medium uppercase tracking-wider text-fg-2 transition-colors hover:bg-surface-2 disabled:opacity-50">
                     Cancel
                   </button>
-                  <button type="button" onClick={save} disabled={isSaving} className="flex items-center gap-1.5 rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-700 disabled:opacity-60">
+                  <button type="button" onClick={save} disabled={isSaving} className="flex items-center gap-1.5 rounded-xl bg-ink px-4 py-2 text-sm font-medium uppercase tracking-wider text-ink-fg transition-colors hover:bg-primary-600 disabled:opacity-60">
                     {isSaving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Check className="h-4 w-4" aria-hidden />}
                     Save
                   </button>
@@ -268,7 +265,7 @@ export function ProfileSection() {
                 <button
                   type="button"
                   onClick={startEdit}
-                  className="flex items-center gap-1.5 rounded-xl border border-edge bg-surface px-4 py-2 text-sm font-medium text-fg transition-colors hover:bg-surface-2"
+                  className="flex items-center gap-1.5 rounded-xl border border-edge bg-surface px-4 py-2 text-sm font-medium uppercase tracking-wider text-fg transition-colors hover:bg-surface-2"
                 >
                   <Pencil className="h-4 w-4" aria-hidden /> Edit profile
                 </button>
@@ -308,17 +305,17 @@ export function ProfileSection() {
             key={label}
             type="button"
             onClick={onClick}
-            className="flex items-center gap-3 rounded-2xl border border-edge bg-surface p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
+            className="flex items-center gap-3 lg:flex-col lg:items-start rounded-2xl border border-edge bg-surface p-4 text-left transition-colors hover:border-edge-strong"
           >
             <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", tint)}>
               <Icon className="h-5 w-5" aria-hidden />
             </span>
             <span className="min-w-0">
-              <span className="block text-xs text-muted">{label}</span>
+              <span className="eyebrow block">{label}</span>
               {value === null ? (
                 <Skeleton className="mt-1 h-5 w-10" />
               ) : (
-                <span className="block text-lg font-semibold tabular-nums text-fg">{value}</span>
+                <span className="display mt-1 block text-3xl text-fg">{value}</span>
               )}
             </span>
           </button>
@@ -366,7 +363,7 @@ export function ProfileSection() {
                 <Icon className="h-4 w-4" aria-hidden />
                 {label}
                 {count !== undefined && count > 0 && (
-                  <span className={cn("rounded-full px-1.5 py-0.5 text-xs tabular-nums", active ? "bg-primary-100 text-primary-700" : "bg-surface-2 text-muted")}>{count}</span>
+                  <span className={cn("rounded px-1.5 py-0.5 font-mono text-2xs", active ? "bg-primary-100 text-primary-700" : "bg-surface-2 text-muted")}>{count}</span>
                 )}
                 {active && <span className="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-primary-600" aria-hidden />}
               </button>
@@ -384,10 +381,10 @@ export function ProfileSection() {
                   {isEditingProfile && <p className="mt-1 text-xs text-muted">Ask an admin to change your name or job title.</p>}
                 </Field>
                 <Field label="Job title">
-                  <p className="text-sm font-medium text-fg">{profile?.job_title || <span className="font-normal text-faint">Not set</span>}</p>
+                  <p className="text-sm font-medium text-fg">{profile?.job_title || <span className="font-normal text-muted">Not set</span>}</p>
                 </Field>
                 <Field label="Department">
-                  <p className="text-sm font-medium text-fg">{profile?.department || <span className="font-normal text-faint">Not in a department yet</span>}</p>
+                  <p className="text-sm font-medium text-fg">{profile?.department || <span className="font-normal text-muted">Not in a department yet</span>}</p>
                   {isEditingProfile && isOn("departments") && (
                     <button type="button" onClick={() => setActiveTab("departments")} className="mt-1 text-xs font-medium text-primary-600 hover:underline">
                       Managed in Departments →
@@ -398,7 +395,7 @@ export function ProfileSection() {
                   {isEditingProfile ? (
                     <input aria-label="Location" maxLength={100} className={fieldClass} placeholder="e.g. Manila, PH" value={profileForm.location} onChange={(e) => setProfileForm({ ...profileForm, location: e.target.value })} />
                   ) : (
-                    <p className="text-sm font-medium text-fg">{profile?.location || <span className="font-normal text-faint">Not set</span>}</p>
+                    <p className="text-sm font-medium text-fg">{profile?.location || <span className="font-normal text-muted">Not set</span>}</p>
                   )}
                 </Field>
                 <Field label="Skills">
@@ -426,7 +423,7 @@ export function ProfileSection() {
                 {isEditingProfile ? (
                   <textarea aria-label="About" maxLength={1000} rows={4} className={cn(fieldClass, "resize-none")} placeholder="A few lines about what you do and what you care about." value={profileForm.bio} onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })} />
                 ) : (
-                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-fg-2">{profile?.bio || <span className="text-faint">Add a bio to let colleagues get to know you.</span>}</p>
+                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-fg-2">{profile?.bio || <span className="text-muted">Add a bio to let colleagues get to know you.</span>}</p>
                 )}
               </Field>
             </div>
@@ -593,7 +590,7 @@ function AccountPanel({ email, onLogout }: { email?: string; onLogout: () => voi
         <div className="rounded-xl border border-edge-soft bg-canvas/60 p-4">
           <p className="text-sm font-medium text-fg">Sign out</p>
           <p className="mt-0.5 text-xs text-muted">You’ll need your password to sign back in.</p>
-          <button type="button" onClick={onLogout} className="mt-3 flex items-center gap-1.5 rounded-xl border border-edge bg-surface px-3.5 py-2 text-sm font-medium text-fg-2 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400">
+          <button type="button" onClick={onLogout} className="mt-3 flex items-center gap-1.5 rounded-xl border border-edge bg-surface px-3.5 py-2 text-sm font-medium uppercase tracking-wider text-fg-2 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400">
             <LogOut className="h-4 w-4" aria-hidden /> Sign out
           </button>
         </div>
@@ -606,7 +603,7 @@ function AccountPanel({ email, onLogout }: { email?: string; onLogout: () => voi
         <Field label="Confirm new password">
           <input aria-label="Confirm new password" type="password" autoComplete="new-password" minLength={8} required className={fieldClass} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         </Field>
-        <button type="submit" disabled={saving} className="rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-700 disabled:opacity-60">
+        <button type="submit" disabled={saving} className="rounded-xl bg-ink px-4 py-2 text-sm font-medium uppercase tracking-wider text-ink-fg transition-colors hover:bg-primary-600 disabled:opacity-60">
           {saving ? "Saving…" : "Update password"}
         </button>
       </form>

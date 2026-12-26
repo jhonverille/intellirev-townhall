@@ -6,11 +6,11 @@ import type { ContentType } from "@/types";
 export function contentTypeIcon(type: string | undefined, className = "w-4 h-4"): React.ReactNode {
   switch (type) {
     case "movie":
-      return <Tv className={`${className} text-red-500`} />;
+      return <Tv className={`${className} text-red-600 dark:text-red-400`} />;
     case "game":
-      return <Gamepad2 className={`${className} text-blue-500`} />;
+      return <Gamepad2 className={`${className} text-blue-600 dark:text-blue-400`} />;
     case "sticker":
-      return <Sticker className={`${className} text-amber-500`} />;
+      return <Sticker className={`${className} text-amber-600 dark:text-amber-400`} />;
     default:
       return <Package className={`${className} text-muted`} />;
   }

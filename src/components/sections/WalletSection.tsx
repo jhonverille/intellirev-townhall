@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useDashboard } from "@/context/DashboardContext";
-import { Wallet, ArrowUpRight, ArrowDownLeft, Coins, Calendar } from "lucide-react";
+import { ArrowUpRight, ArrowDownLeft, Coins, Calendar } from "lucide-react";
 
 export function WalletSection() {
   const {
@@ -23,19 +23,14 @@ export function WalletSection() {
   return (
     <div className="space-y-6">
       {/* Welcome & Balance Overview */}
-      <div className="bg-surface rounded-2xl border border-edge p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
+      <div className="border-b border-edge pb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-6">
         <div className="space-y-1">
-          <h2 className="text-xl font-semibold text-fg tracking-tight flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary-50 text-primary-600">
-              <Wallet className="w-5 h-5" aria-hidden />
-            </span>
-            Wallet
-          </h2>
+          <h2 className="text-5xl text-fg xl:text-6xl">Wallet</h2>
           <p className="text-muted text-sm">Send coins to colleagues and see where yours came from.</p>
         </div>
         <button
           onClick={() => setIsSendCoinsModalOpen(true)}
-          className="bg-primary-600 hover:bg-primary-700 text-white px-6 py-3 rounded-xl text-sm font-semibold transition-all active:scale-95 flex items-center justify-center gap-2 shadow-md shadow-primary-200"
+          className="bg-ink hover:bg-primary-600 text-ink-fg px-6 py-3 rounded-xl text-sm font-medium uppercase tracking-wider transition-all active:scale-95 flex items-center justify-center gap-2"
         >
           <Coins className="w-4 h-4" /> Send Coins
         </button>
@@ -44,14 +39,9 @@ export function WalletSection() {
       {/* Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Balance Card */}
-        <div className="bg-brand-gradient rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
-          <div className="relative z-10 space-y-1">
-            <p className="text-primary-100 text-xs font-medium opacity-85">Available Balance</p>
-            <h3 className="text-4xl font-bold tabular-nums">{balance.toLocaleString()}¢</h3>
-          </div>
-          <div className="absolute right-0 bottom-0 opacity-10 transform translate-x-4 translate-y-4">
-            <Wallet className="w-32 h-32" />
-          </div>
+        <div className="bg-[#a24132] rounded p-6 text-white">
+          <p className="font-mono text-2xs uppercase tracking-wider">Available Balance</p>
+          <h3 className="mt-2 text-5xl">{balance.toLocaleString()}¢</h3>
         </div>
 
         {/* Total Earned Card */}
@@ -60,8 +50,8 @@ export function WalletSection() {
             <ArrowDownLeft className="w-6 h-6" />
           </div>
           <div className="min-w-0">
-            <p className="text-muted text-xs font-medium">Total Received</p>
-            <h4 className="text-2xl font-bold text-fg tabular-nums mt-0.5">{totalCredits.toLocaleString()}¢</h4>
+            <p className="eyebrow">Total Received</p>
+            <h4 className="display text-3xl text-fg mt-1.5">{totalCredits.toLocaleString()}¢</h4>
           </div>
         </div>
 
@@ -71,16 +61,16 @@ export function WalletSection() {
             <ArrowUpRight className="w-6 h-6" />
           </div>
           <div className="min-w-0">
-            <p className="text-muted text-xs font-medium">Total Spent</p>
-            <h4 className="text-2xl font-bold text-fg tabular-nums mt-0.5">{totalDebits.toLocaleString()}¢</h4>
+            <p className="eyebrow">Total Spent</p>
+            <h4 className="display text-3xl text-fg mt-1.5">{totalDebits.toLocaleString()}¢</h4>
           </div>
         </div>
       </div>
 
       {/* Transaction History Ledger */}
       <div className="bg-surface rounded-2xl border border-edge shadow-sm overflow-hidden">
-        <div className="p-5 border-b border-edge-soft bg-canvas/30">
-          <h3 className="font-semibold text-fg text-sm">Transaction history</h3>
+        <div className="p-5 border-b border-edge-soft ">
+          <h3 className="text-2xl text-fg">Transaction history</h3>
         </div>
         <div className="overflow-x-auto">
           {transactions.length === 0 ? (
@@ -91,11 +81,11 @@ export function WalletSection() {
           ) : (
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-canvas text-muted text-xs font-medium">
-                  <th className="p-4 border-b border-edge">Description</th>
-                  <th className="p-4 border-b border-edge">Type</th>
-                  <th className="p-4 border-b border-edge">Date & Time</th>
-                  <th className="p-4 border-b border-edge text-right">Amount</th>
+                <tr className="eyebrow bg-canvas">
+                  <th className="p-4 border-b border-edge font-normal">Description</th>
+                  <th className="p-4 border-b border-edge font-normal">Type</th>
+                  <th className="p-4 border-b border-edge font-normal">Date & Time</th>
+                  <th className="p-4 border-b border-edge font-normal text-right">Amount</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-edge-soft">

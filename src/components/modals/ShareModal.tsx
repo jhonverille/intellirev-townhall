@@ -29,7 +29,7 @@ function ShareDialog({ post }: { post: Post }) {
   return (
     <Modal onClose={() => setShareModalPost(null)} labelledBy="share-post-title">
       <div className="border-b border-edge-soft px-6 py-4 pr-14">
-        <h3 id="share-post-title" className="flex items-center gap-2 text-lg font-semibold text-fg"><Share2 className="h-5 w-5 text-primary-600" aria-hidden /> Share post</h3>
+        <h3 id="share-post-title" className="flex items-center gap-2 text-2xl text-fg"><Share2 className="h-5 w-5 text-primary-600" aria-hidden /> Share post</h3>
       </div>
       <div className="space-y-4 p-6">
         <div className="rounded-2xl border border-edge-soft bg-canvas px-5 py-4">
@@ -45,7 +45,7 @@ function ShareDialog({ post }: { post: Post }) {
           Add a comment (optional)
           <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={3} maxLength={1000} placeholder="Say something about this post…" className="mt-2 w-full resize-none rounded-xl border border-edge bg-canvas px-4 py-3 text-sm font-normal text-fg focus:outline-none focus:ring-2 focus:ring-primary-500" />
         </label>
-        <button type="button" onClick={share} disabled={isSharing} className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary-600 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-primary-700 active:scale-95 disabled:opacity-60">
+        <button type="button" onClick={share} disabled={isSharing} className="flex w-full items-center justify-center gap-2 rounded-xl bg-ink py-2.5 text-sm font-medium uppercase tracking-wider text-ink-fg transition-all hover:bg-primary-600 active:scale-95 disabled:opacity-60">
           <Share2 className="h-4 w-4" aria-hidden /> {isSharing ? "Sharing…" : "Share to feed"}
         </button>
       </div>

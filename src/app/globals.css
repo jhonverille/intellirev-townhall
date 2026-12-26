@@ -10,62 +10,68 @@
   :root {
     color-scheme: light;
 
-    /* Brand: a slightly deeper, less saturated blue than Tailwind's default. */
-    --p-50: 242 246 253;
-    --p-100: 227 236 251;
-    --p-200: 196 215 246;
-    --p-300: 147 181 238;
-    --p-400: 92 143 227;
-    --p-500: 58 111 216;
-    --p-600: 42 86 196;
-    --p-700: 36 70 163;
-    --p-800: 33 60 133;
-    --p-900: 31 52 108;
-    --p-950: 21 33 71;
+    /* Accent: terracotta. */
+    --p-50: 246 235 229;
+    --p-100: 240 222 213;
+    --p-200: 228 196 183;
+    --p-300: 211 158 141;
+    --p-400: 194 122 104;
+    --p-500: 181 88 70;
+    --p-600: 162 65 50;
+    --p-700: 138 53 41;
+    --p-800: 113 45 36;
+    --p-900: 90 38 31;
+    --p-950: 52 21 17;
 
-    --c-canvas: 246 247 250;
-    --c-surface: 255 255 255;
-    --c-surface-2: 243 244 247;
-    --c-surface-3: 232 234 239;
-    --c-edge: 228 231 237;
-    --c-edge-soft: 238 240 244;
-    --c-edge-strong: 203 208 218;
-    --c-fg: 15 23 42;
-    --c-fg-2: 51 65 85;
-    --c-muted: 100 116 139;
-    --c-faint: 148 163 184;
-    --c-overlay: 15 23 42 / 0.55;
+    /* Warm paper on a beige backdrop, with near-black ink. */
+    --c-backdrop: 222 218 205;
+    --c-canvas: 245 244 239;
+    --c-surface: 249 248 244;
+    --c-surface-2: 238 236 228;
+    --c-surface-3: 227 224 213;
+    --c-edge: 212 209 199;
+    --c-edge-soft: 225 222 213;
+    --c-edge-strong: 176 172 160;
+    --c-fg: 18 17 15;
+    --c-fg-2: 62 59 53;
+    --c-muted: 104 100 91;
+    --c-faint: 140 136 125;
+    --c-ink: 18 17 15;
+    --c-ink-fg: 249 248 244;
+    --c-overlay: 38 34 27 / 0.55;
   }
 
   .dark {
     color-scheme: dark;
 
-    /* Tints invert (50 becomes a deep wash) and the mid steps lighten so blue
-       text stays readable on dark surfaces. 600/700 remain usable as button
-       fill + hover. */
-    --p-50: 23 36 70;
-    --p-100: 29 47 92;
-    --p-200: 37 61 120;
-    --p-300: 60 95 179;
-    --p-400: 106 151 234;
-    --p-500: 90 136 228;
-    --p-600: 79 127 224;
-    --p-700: 62 111 211;
-    --p-800: 157 186 241;
-    --p-900: 195 213 247;
-    --p-950: 224 233 251;
+    /* Tints invert (50 becomes a deep wash) and the mid steps lighten so
+       terracotta text stays readable on dark surfaces. */
+    --p-50: 56 36 30;
+    --p-100: 72 44 36;
+    --p-200: 98 57 46;
+    --p-300: 148 83 67;
+    --p-400: 214 134 114;
+    --p-500: 206 119 99;
+    --p-600: 224 142 122;
+    --p-700: 234 163 145;
+    --p-800: 239 183 168;
+    --p-900: 244 205 194;
+    --p-950: 250 229 222;
 
-    --c-canvas: 10 14 24;
-    --c-surface: 17 23 37;
-    --c-surface-2: 25 32 48;
-    --c-surface-3: 35 43 62;
-    --c-edge: 36 44 63;
-    --c-edge-soft: 28 36 52;
-    --c-edge-strong: 58 68 92;
-    --c-fg: 237 240 245;
-    --c-fg-2: 198 205 218;
-    --c-muted: 142 152 172;
-    --c-faint: 98 108 130;
+    --c-backdrop: 15 14 12;
+    --c-canvas: 25 24 21;
+    --c-surface: 31 30 26;
+    --c-surface-2: 41 39 34;
+    --c-surface-3: 55 52 46;
+    --c-edge: 62 59 52;
+    --c-edge-soft: 48 46 40;
+    --c-edge-strong: 96 91 81;
+    --c-fg: 243 240 232;
+    --c-fg-2: 212 207 196;
+    --c-muted: 168 162 149;
+    --c-faint: 128 123 111;
+    --c-ink: 243 240 232;
+    --c-ink-fg: 25 24 21;
     --c-overlay: 0 0 0 / 0.7;
   }
 
@@ -74,13 +80,31 @@
   }
 
   body {
-    @apply bg-canvas text-fg antialiased;
-    font-feature-settings: "cv11", "ss01";
+    @apply bg-backdrop font-sans text-fg antialiased;
   }
 
-  /* Lighter icon strokes read as refined rather than bold at UI sizes. */
+  /* Headings: tall condensed capitals. The face has one weight, so never fake a bolder one. */
+  h1,
+  h2,
+  h3 {
+    @apply font-display uppercase leading-none;
+    font-synthesis: none;
+  }
+
+  /* Thin icon strokes match the hairlines. */
+  input::placeholder,
+  textarea::placeholder {
+    color: rgb(var(--c-muted));
+    opacity: 1;
+  }
+
+  /* The browser draws its own blue cross in search boxes. */
+  ::-webkit-search-cancel-button {
+    filter: grayscale(1);
+  }
+
   svg.lucide {
-    stroke-width: 1.75;
+    stroke-width: 1.5;
   }
 
   /* Keyboard focus is visible everywhere; mouse clicks don't show a ring. */
@@ -111,13 +135,19 @@
 }
 
 @layer components {
-  /* Section label: small caps metadata. Replaces the 8–10px uppercase pattern. */
+  /* Section label: small typewriter capitals. */
   .eyebrow {
-    @apply text-2xs font-semibold uppercase tracking-widest text-muted;
+    @apply font-mono text-2xs font-normal uppercase tracking-wider text-muted;
+  }
+
+  /* Big numbers and the wordmark: the heading face outside a heading. */
+  .display {
+    @apply font-display uppercase leading-none;
+    font-synthesis: none;
   }
 
   .skeleton {
-    @apply animate-pulse rounded-md bg-surface-3;
+    @apply animate-pulse rounded bg-surface-3;
   }
 }
 
@@ -126,10 +156,17 @@
     text-wrap: balance;
   }
 
-  /* Brand gradient for feature cards. Fixed colors: the themed primary scale
-     lightens in dark mode, which would wash out the white text on these. */
-  .bg-brand-gradient {
-    background-image: linear-gradient(135deg, rgb(42 86 196) 0%, rgb(31 52 108) 100%);
+  /* Terracotta walls for feature areas. Fixed colors: the themed accent lightens in dark mode,
+     which would wash out the light text on these. Text goes on the left, where it is plain. */
+  .bg-brand {
+    background-color: #a24132;
+    background-image:
+      linear-gradient(to top, #8a3529 0 42%, transparent 42%),
+      linear-gradient(to top, #b9604d 0 78%, transparent 78%),
+      linear-gradient(200deg, #d9a893 0%, #c98a75 100%);
+    background-repeat: no-repeat;
+    background-position: right bottom, right 18% bottom, right bottom;
+    background-size: 18% 100%, 14% 100%, 45% 100%;
   }
 
   /* Thin, unobtrusive scrollbars for panels and popovers. */

@@ -80,19 +80,19 @@ export default function ResetPasswordPage() {
   };
 
   const inputClass =
-    "w-full rounded-xl border border-edge bg-canvas py-3 pl-11 pr-4 text-sm text-fg placeholder:text-faint transition-all focus:border-primary-300 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-primary-500/15";
+    "w-full rounded-xl border border-edge bg-canvas py-3 pl-11 pr-4 text-sm text-fg transition-all focus:border-primary-300 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-primary-500/15";
 
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-canvas p-4">
       <ThemeToggle className="absolute right-4 top-4" />
       <div className="w-full max-w-md">
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-600 text-2xl font-semibold text-white shadow-md">T</div>
-          <h1 className="text-2xl font-semibold tracking-tight text-fg">Choose a new password</h1>
-          <p className="mt-1 text-sm text-muted">{email && status !== "invalid" ? <>For <strong className="font-semibold text-fg">{email}</strong></> : "For your Townhall account"}</p>
+        <div className="mb-8">
+          <p className="eyebrow text-primary-600">Townhall</p>
+          <h1 className="mt-3 text-5xl text-fg sm:text-6xl">Choose a new password</h1>
+          <p className="mt-2 text-sm text-muted">{email && status !== "invalid" ? <>For <strong className="font-semibold text-fg">{email}</strong></> : "For your Townhall account"}</p>
         </div>
 
-        <div className="rounded-2xl border border-edge bg-surface p-8 shadow-lg">
+        <div className="rounded-2xl border border-edge bg-surface p-6 sm:p-8">
           {status === "checking" && <p className="text-center text-sm text-muted">Checking your reset link…</p>}
 
           {status === "invalid" && (
@@ -106,7 +106,7 @@ export default function ResetPasswordPage() {
 
           {status === "done" && (
             <div className="flex flex-col items-center gap-3 text-center">
-              <CircleCheck className="h-10 w-10 text-emerald-500" aria-hidden />
+              <CircleCheck className="h-10 w-10 text-emerald-600 dark:text-emerald-400" aria-hidden />
               <p className="text-sm text-fg">Password updated. Taking you to Townhall…</p>
             </div>
           )}
@@ -131,7 +131,7 @@ export default function ResetPasswordPage() {
               <button
                 type="submit"
                 disabled={status === "saving"}
-                className="w-full rounded-xl bg-primary-600 py-3 text-sm font-semibold text-white shadow-md transition-all hover:bg-primary-700 active:scale-[0.99] disabled:opacity-60"
+                className="w-full rounded-xl bg-ink py-3 text-sm font-medium uppercase tracking-wider text-ink-fg transition-all hover:bg-primary-600 active:scale-[0.99] disabled:opacity-60"
               >
                 {status === "saving" ? "Saving…" : "Update password"}
               </button>

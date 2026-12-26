@@ -68,4 +68,6 @@ Migrations are in `supabase/migrations/`, and `supabase/schema.sql` is a dump of
 
 ## Styling
 
-Use the color names from `tailwind.config.js` (`bg-surface`, `text-fg`, `border-edge`, `primary-*`). They switch with dark mode; raw `slate-*` or `blue-*` do not. Combine classes with `cn()` from `src/lib/cn.ts`.
+Use the color names from `tailwind.config.js` (`bg-surface`, `text-fg`, `border-edge`, `primary-*`). They switch with dark mode; raw `slate-*` or `gray-*` do not. Colors live in `src/app/globals.css`, fonts and corners in `tailwind.config.js`.
+
+The look is a printed page: warm paper, hairline borders, square corners, terracotta accent. `h1` to `h3` are condensed capitals by themselves; use `.display` for the same face elsewhere (big numbers) and `.eyebrow` for small typewriter labels. Main buttons are `bg-ink text-ink-fg hover:bg-primary-600`; set button text in `uppercase tracking-wider`. Write texts in normal case and let the CSS capitalize them. Combine classes with `cn()` from `src/lib/cn.ts`.
