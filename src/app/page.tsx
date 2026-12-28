@@ -3,10 +3,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BarChart2, Bookmark, LogOut, Newspaper, Search, ShieldCheck, User, Users, Wallet } from "lucide-react";
-import type { User as SupabaseUser } from "@supabase/supabase-js";
 
 import { DashboardContext, type ActiveTab, type DashboardContextValue, type ProfileForm } from "@/context/DashboardContext";
 import { supabase } from "@/lib/supabase";
+import { useSession } from "@/lib/useSession";
 import { failed, notify } from "@/lib/notify";
 import { cn } from "@/lib/cn";
 import { COMMENT_SELECT, CONNECTION_SELECT, DEPARTMENT_SELECT, POST_SELECT, PROFILE_FIELDS } from "@/lib/queries";
@@ -65,7 +65,7 @@ const perksPageQuery = (page: number) =>
 
 export default function Dashboard() {
   const router = useRouter();
-  const [user, setUser] = useState<SupabaseUser | null>(null);
+  const user = useSession();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [allUsers, setAllUsers] = useState<Profile[]>([]);
   const [chosenTab, setActiveTab] = useState<ActiveTab>("feed");
@@ -134,16 +134,6 @@ export default function Dashboard() {
   const activeTab = isTabOn(chosenTab) ? chosenTab : (Object.keys(TAB_FEATURES) as ActiveTab[]).find(isTabOn) ?? "profile";
 
   // =========================== Loading ===========================
-
-  useEffect(() => {
-    // Fires on load, but also each time the browser tab is reopened. Keeping the same user object
-    // then means nothing is reloaded, and nothing being typed is lost.
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session) setUser((prev) => (prev?.id === session.user.id ? prev : session.user));
-      else router.push("/login");
-    });
-    return () => data.subscription.unsubscribe();
-  }, [router]);
 
   const refreshProfile = async (uid: string) => {
     const { data, error } = await supabase.from("profiles").select(PROFILE_FIELDS).eq("id", uid).single();

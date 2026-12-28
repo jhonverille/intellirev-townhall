@@ -24,10 +24,17 @@ export default function AuthPage() {
     fullName: "",
   });
 
-  // The middleware sends people here with ?reason=inactive when it signs them out.
   useEffect(() => {
+    // useSession sends people here with ?reason=inactive when it signs them out.
     if (new URLSearchParams(window.location.search).get("reason") === "inactive") setError(INACTIVE_MESSAGE);
-  }, []);
+    // Someone who is still signed in does not need this page.
+    (async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+      const { data: isActive } = await supabase.rpc("is_active_user");
+      if (isActive) router.replace("/");
+    })();
+  }, [router]);
 
   const handleForgotPassword = async () => {
     const email = formData.email.trim();

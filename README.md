@@ -68,14 +68,22 @@ New accounts start inactive. An admin approves them in the Admin Panel, under Em
 
 ### Available Scripts
 - `npm run dev`: Runs the application in development mode.
-- `npm run build`: Builds the application for production.
-- `npm run start`: Starts the production server.
+- `npm run build`: Builds the application into plain files in `out/`.
+- `npm run start`: Serves the built files on this computer, the way Firebase Hosting does.
 - `npm run lint`: Lints the source code.
 - `npm test`: Runs lint, the database security suite, and the browser smoke tests.
 - `npm run test:db`: Replays known exploits (self-promotion to admin, forging coins, reading perk links without buying, overwriting others' avatars, …) against a throwaway copy of the schema in Docker and checks that they're blocked while normal flows still work. Needs Docker. Tests live in `supabase/tests/security.sql`.
-- `npm run test:e2e`: Builds the app and runs Playwright smoke tests (`tests/e2e/`) against the production build: redirects, the middleware-bypass header, login page contents. First run: `npx playwright install chromium`.
+- `npm run test:e2e`: Builds the app and runs Playwright smoke tests (`tests/e2e/`) against the production build: who is sent to the sign-in page, login page contents, unknown addresses. First run: `npx playwright install chromium`.
 
 GitHub runs all of these on every pull request and on `main` (`.github/workflows/checks.yml`), with placeholder settings and never against the live project.
+
+### Publishing (free)
+The app is plain files, so it fits Firebase Hosting's free Spark plan. The settings from `.env.local` are built into the files, so build on a computer that has it:
+```bash
+npm run build
+npx firebase-tools deploy --only hosting --project <your-firebase-project>
+```
+Then add the address, and the same address with `/reset-password`, under Authentication > URL Configuration in Supabase. Supabase's free plan pauses a project after a week without use, makes no backups, and only sends reset emails to members of its own team.
 
 ## License
 Private repository. All rights reserved.

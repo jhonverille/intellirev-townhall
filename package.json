@@ -5,11 +5,11 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/serve-out.mjs",
     "lint": "next lint",
     "test": "npm run lint && npm run test:db && npm run test:e2e",
     "test:db": "node scripts/test-db.mjs",
-    "test:e2e": "node -e \"require('fs').rmSync('.next',{recursive:true,force:true})\" && next build && playwright test"
+    "test:e2e": "node -e \"['.next','out'].forEach(d=>require('fs').rmSync(d,{recursive:true,force:true}))\" && next build && playwright test"
   },
   "dependencies": {
     "@supabase/ssr": "^0.9.0",
