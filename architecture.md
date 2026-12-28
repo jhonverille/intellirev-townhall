@@ -15,7 +15,9 @@ Townhall is an internal employee network: Next.js 15 (App Router), React 19, Tai
 | `/login` | `src/app/login/page.tsx` | Sign in, sign up, request a reset link. |
 | `/reset-password` | `src/app/reset-password/page.tsx` | Where the reset link lands. Public. |
 
-`src/middleware.ts` sends signed-out and inactive people to `/login`, and signed-in people away from it.
+`useSession()` in `src/lib/useSession.ts` sends signed-out and inactive people to `/login`; the sign-in page sends signed-in people to `/`. Both run in the browser and only decide which page to show.
+
+`npm run build` writes plain files to `out/` (`output: "export"`). There is no server, so nothing may use middleware, API routes, server actions or `next/headers`. `firebase.json` holds the Firebase Hosting settings: addresses without `.html`, security headers, and pages that are never cached so an update shows at once.
 
 ## Where things are
 

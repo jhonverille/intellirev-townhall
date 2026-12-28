@@ -12,6 +12,7 @@ import { UsersTab } from "@/components/admin/UsersTab";
 import { cn } from "@/lib/cn";
 import { failed } from "@/lib/notify";
 import { supabase } from "@/lib/supabase";
+import { useSession } from "@/lib/useSession";
 
 const TABS = [
   { label: "Employees", icon: Users, Tab: UsersTab },
@@ -24,6 +25,7 @@ const TABS = [
 /** What this page lets an admin do is enforced by the database, not by the check here. */
 export default function AdminDashboard() {
   const router = useRouter();
+  const user = useSession();
   const [current, setCurrent] = useState(0);
   const [data, setData] = useState<AdminData | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -53,15 +55,14 @@ export default function AdminDashboard() {
   }, []);
 
   useEffect(() => {
+    if (!user) return;
     (async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { router.push("/login"); return; }
-      const { data: profile, error } = await supabase.from("profiles").select("role").eq("id", session.user.id).maybeSingle();
+      const { data: profile, error } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
       if (error) { failed("load the admin panel", error); setLoadFailed(true); }
       else if (profile?.role === "admin") await reload();
       else router.push("/");
     })();
-  }, [router, reload]);
+  }, [user, router, reload]);
 
   if (!data) {
     return (
