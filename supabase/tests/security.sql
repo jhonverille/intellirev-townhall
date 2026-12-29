@@ -364,6 +364,23 @@ select case when count(*) = 0 then 'PASS E23 every table refuses deactivated use
    and not (relrowsecurity and exists (select 1 from pg_policy p where p.polrelid = c.oid and not p.polpermissive
             and pg_get_expr(p.polqual, p.polrelid) like '%is_active_user%'));
 
+-- ---------- a new table starts shut, even when its author forgets RLS (ensure_rls) ----------
+create table public.guard_test (id int);
+insert into public.guard_test values (1);
+create table public.guard_test_as as select 1 as id;
+select 1 as id into public.guard_test_into;
+select case when count(*) = 3 then 'PASS E63 new tables get row level security by themselves'
+            else 'FAIL E63 only ' || count(*) || ' of 3 new tables got row level security' end
+  from pg_class where relnamespace = 'public'::regnamespace and relname like 'guard\_test%' and relrowsecurity;
+set role authenticated;
+do $$ declare n int; begin
+  select (select count(*) from public.guard_test) + (select count(*) from public.guard_test_as) + (select count(*) from public.guard_test_into) into n;
+  if n = 0 then raise notice 'PASS E64 signed-in user reads nothing from a new table without policies';
+  else raise notice 'FAIL E64 signed-in user read % rows from new tables without policies', n; end if;
+exception when insufficient_privilege then raise notice 'PASS E64 signed-in user reads nothing from a new table without policies'; end $$;
+reset role;
+drop table public.guard_test, public.guard_test_as, public.guard_test_into;
+
 -- ---------- new accounts wait for an admin ----------
 insert into auth.users (id, email, raw_user_meta_data) values (:'newbie', 'newbie@test', '{"full_name":"Newbie","is_active":true}');
 select set_config('request.jwt.claims', json_build_object('sub', :'newbie', 'role', 'authenticated')::text, false) \g /dev/null

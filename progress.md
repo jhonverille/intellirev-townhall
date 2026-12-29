@@ -1,19 +1,20 @@
 ## Current Task
-A free demo: Townhall as plain files on Firebase Hosting's free Spark plan, Supabase stays on Free (user decision, 2026-12-28). Branch free-demo.
+A free demo: Townhall as plain files on Firebase Hosting's free Spark plan, Supabase stays on Free (user decision, 2026-12-28). Online since 2026-12-28: https://intellirev-townhall.web.app
 
 ## Plan
 1. Sign-in check moved from src/middleware.ts into the browser (src/lib/useSession.ts) — done
 2. Build as plain files (output: "export"), firebase.json, scripts/serve-out.mjs for checking a build here — done
 3. Smoke tests and docs — done
 4. Test in a separate copy — done
-5. Pull request — open, user merges
-6. Create a free Firebase project and publish — pending, ask the user first
-7. Add the new address and /reset-password to Supabase Auth — pending, ask the user first
-8. Test signed in on the published site: headers, both accounts, a password reset address — pending
+5. Pull request 8, merged — done
+6. Free Firebase project intellirev-townhall created, main (2ee8c08) published — done
+7. Supabase Auth: site URL is the new address, its /reset-password is allowed next to the localhost one; nothing else changed — done
+8. Test signed in on the published site — done as admin (2026-12-28): feed, pictures, Admin Panel; the employee account not tried there yet
 
 ## Last Verified State (2026-12-28)
 - Free version: types, lint and build clean, 1.6 MB of files, no secret keys in them, Playwright 7/7 (three new ones cover switched-off accounts, ended sessions and skipping the sign-in page).
-- Firebase's hosting emulator served every address correctly. It sends no custom headers, so those are only checked after publishing; the same patterns work on Work Hub and Zugba Grill.
+- Published site: every address works, the security and caching headers arrive, signed-out visitors land on /login, an unknown address gives 404, and a made-up reset link returns to the published reset page. A signed-out visitor is refused by the database for profiles, posts, notifications, ledger and perk links.
+- Publishing again: README, under Publishing. Build outside the project folder while the dev server runs, because both use .next.
 - The built files with the real settings: the admin reached the dashboard and Admin Panel, the employee was sent away from /admin.
 - Loading: about 1 s when the live database is awake, 6 to 8 s on the first visit after a quiet time. The sign-in check is 0.5 to 0.7 s of that.
 - Not rerun on this branch: the database suite (no database change) and the 168 browser checks of the new look.
@@ -26,10 +27,11 @@ A free demo: Townhall as plain files on Firebase Hosting's free Spark plan, Supa
 
 ## Open
 - Departments made with the old default color stay blue (#3b82f6 is stored with them, and is still the database default). An admin can change each one in the Admin Panel; new ones start terracotta.
-- User: confirm the old sbp_ token is revoked and the sb_secret_ key deleted.
+- Key cleanup finished on 2026-12-28: the user deleted the old "Intellirev" and "Claude" access tokens. The cli_ token stays, the Supabase CLI here uses it.
+- Townhall uses the new publishable key since 2026-12-28, here (.env.local) and on the published site, where the admin was checked signed in. The legacy keys (anon, service_role) were switched off and the default secret key deleted on 2026-12-28; the site was checked afterwards and works.
 - Full backup of live (database and pictures) made and restore-tested on 2026-12-25; kept outside the repo on the owner's computer, with a README. Automatic backups need Supabase Pro.
-- Before staff use it: hosting, automatic backups, a real email sender, a baseline migration, and moving the project out of OneDrive.
-- Not hosted anywhere (checked 2026-12-28): none of the 5 Firebase projects this computer can see serves Townhall. "Live" in these notes means the Supabase database, not a public website.
+- Before staff use it: automatic backups, a real email sender, a baseline migration, and moving the project out of OneDrive.
+- "Live" in these notes means the Supabase database. The demo site uses that same database.
 
 ## Free plan limits
 - Firebase Spark: 10 GB storage, 10 GB transfer a month; the site is switched off until next month if the transfer runs out.
@@ -40,6 +42,7 @@ A free demo: Townhall as plain files on Firebase Hosting's free Spark plan, Supa
 
 # Earlier
 
+- 2026-12-29, branch guard-new-tables: new tables get row level security by themselves. Migration 20261229120000 is on live; database suite 116/116. Making a table on live was not tried.
 - 2026-12-26: PR 7 merged, the editorial look (looks only). On 2026-12-28 sign-in, instant notifications and pictures were tested on live and work.
 - 2026-12-25: PR 6 merged. Checks run on GitHub for every pull request, npm audit is at 0 findings. package.json has an override that makes Next.js use the project's own postcss; remove it when moving to Next.js 16.
 - 2026-12-25: PR 5 merged, Next.js 15.5.27 to 15.5.31, installed in the project folder.

@@ -40,7 +40,7 @@ How it fits together, and the rules for changing the database, are in [architect
    Create a `.env.local` file in the root directory and add your Supabase credentials:
    ```env
    NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
-   NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_publishable_key
    ```
 
 4. Database Setup:

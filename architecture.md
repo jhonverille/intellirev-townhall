@@ -62,6 +62,7 @@ Migrations are in `supabase/migrations/`, and `supabase/schema.sql` is a dump of
 
 ### Rules for new database code
 
+- A new table in `public` gets row level security by itself (event trigger `ensure_rls`), so the app sees nothing in it until you add policies. It also needs the "Deactivated users have no access" policy; the suite checks.
 - Take the acting person from `auth.uid()`. Never accept them as a parameter: that once let anyone spend someone else's coins.
 - Never write a policy that queries its own table. It recurses; use one of the check functions.
 - Name the foreign key when embedding `badges` from `profiles`. There are two, and PostgREST refuses to guess.
