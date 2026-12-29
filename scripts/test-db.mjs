@@ -18,7 +18,7 @@ import path from "node:path";
 const IMAGE = "public.ecr.aws/supabase/postgres:17.6.1.084";
 // Last migration already included in supabase/schema.sql. Later ones are applied on top,
 // so a migration is tested before it reaches the live project.
-const SNAPSHOT_VERSION = "20261224120000";
+const SNAPSHOT_VERSION = "20261229120000";
 const CONTAINER = `townhall-dbtest-${process.pid}`;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -33,6 +33,11 @@ const REALTIME_SETUP = `DO $$ BEGIN
   ALTER PUBLICATION supabase_realtime ADD TABLE public.notifications;
   ALTER PUBLICATION supabase_realtime OWNER TO postgres;
 END $$;`;
+
+// Event triggers belong to no schema, so the snapshot has the function but not the trigger.
+// Same as in 20261229120000_guard_new_tables.sql.
+const NEW_TABLE_GUARD = `CREATE EVENT TRIGGER ensure_rls ON ddl_command_end
+  WHEN TAG IN ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO') EXECUTE FUNCTION public.rls_auto_enable();`;
 
 // The image grants the API roles full rights on every new table. The snapshot only lists the
 // rights that exist, so without this, anything revoked on the live project would come back here.
@@ -81,6 +86,9 @@ try {
     const r = psql("supabase_admin", args);
     if (r.status !== 0) throw new Error(`loading ${label} failed:\n${r.stderr}`);
   }
+  // As postgres, its owner on live.
+  const guard = psql("postgres", ["-q", "-c", NEW_TABLE_GUARD]);
+  if (guard.status !== 0) throw new Error(`loading new table guard failed:\n${guard.stderr}`);
 
   const migrations = path.join(root, "supabase", "migrations");
   const pending = readdirSync(migrations).filter((f) => f.endsWith(".sql") && f.split("_")[0] > SNAPSHOT_VERSION).sort();

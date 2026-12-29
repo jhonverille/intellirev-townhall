@@ -42,6 +42,7 @@ A free demo: Townhall as plain files on Firebase Hosting's free Spark plan, Supa
 
 # Earlier
 
+- 2026-12-29, branch guard-new-tables: new tables get row level security by themselves. Migration 20261229120000 is on live; database suite 116/116. Making a table on live was not tried.
 - 2026-12-26: PR 7 merged, the editorial look (looks only). On 2026-12-28 sign-in, instant notifications and pictures were tested on live and work.
 - 2026-12-25: PR 6 merged. Checks run on GitHub for every pull request, npm audit is at 0 findings. package.json has an override that makes Next.js use the project's own postcss; remove it when moving to Next.js 16.
 - 2026-12-25: PR 5 merged, Next.js 15.5.27 to 15.5.31, installed in the project folder.
